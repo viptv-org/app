@@ -55,7 +55,7 @@ class DeleteAccountTest {
             controller.mutable.value = ApplicationState(screen = Screen.Settings, accountIdentity = identity,
                 parentSettings = management)
             controller.deleteAccount("viewer", "fixture-password", "2468")
-            controller.job?.join()
+            controller.finishWork()
             assertFalse(memory.remembers("1") || memory.remembers("2"))
             assertEquals(listOf(JsonObject(mapOf("username" to JsonPrimitive("viewer"),
                 "password" to JsonPrimitive("fixture-password"), "pin" to JsonPrimitive("2468")))), bodies)
@@ -83,7 +83,7 @@ class DeleteAccountTest {
             controller.mutable.value = ApplicationState(screen = Screen.Settings, accountIdentity = identity,
                 parentSettings = management)
             controller.deleteAccount("viewer", "fixture-password", "2468")
-            controller.job?.join()
+            controller.finishWork()
             assertEquals("Other accounts still need an owner. Have them delete their accounts first.",
                 controller.state.value.mutations.failure(deleteTarget()))
             assertEquals(Screen.Settings, controller.state.value.screen)
@@ -109,7 +109,7 @@ class DeleteAccountTest {
             controller.mutable.value = ApplicationState(screen = Screen.Settings, accountIdentity = identity,
                 parentSettings = management)
             controller.deleteAccount("viewer", "fixture-password", "0000")
-            controller.job?.join()
+            controller.finishWork()
             assertEquals("The parent PIN is not correct.", controller.state.value.mutations.failure(deleteTarget()))
             assertEquals(Screen.Settings, controller.state.value.screen)
             assertSame(remote, controller.connection)

@@ -120,6 +120,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     var household = parentFixture()
     var limits: (ServerProfile) -> KidsPolicy = { parentKids(it.kids, it.max_age ?: 12) }
     var size = 24
+    var selected = "1"
 
     private val names = mapOf("movie" to "Harbor Lights", "series" to "Quiet Orbit", "anime" to "Paper Lantern")
     var search = listOf(found("addon:7", "movie"))
@@ -201,7 +202,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
     private fun bootstrap() = Json.encodeToString(buildJsonObject {
         put("contract_version", 3)
         putJsonObject("identity") {
-            put("account_id", "1"); put("profile_id", "1")
+            put("account_id", "1"); put("profile_id", selected)
             putJsonArray("profiles") { add(buildJsonObject { put("id", "1"); put("name", "Preview") }) }
         }
         put("home", Json.encodeToJsonElement(home()))
@@ -255,6 +256,7 @@ internal class RetryServer(private val addons: List<Long> = listOf(7L)) {
             path == "/api/iptv/connections" -> json("""{"items":[{"id":1,"name":"Harbor TV"}]}""")
             path == "/api/iptv/matches" -> json("""{"items":[{"vod_id":"vod:1:1","provider_id":1,"type":"movie","name":"Quiet Orbit"},{"vod_id":"vod:1:2","provider_id":1,"type":"movie","name":"Paper Lantern"}]}""")
             path == "/api/streams" -> json("""{"done":true,"streams":[{"id":"1","source_addon_id":"addon:7","name":"Harbor release","presentation":{"provider_name":"Harbor release"}},{"id":"2","source_addon_id":"addon:7","name":"Orbit release","presentation":{"provider_name":"Orbit release"}}]}""")
+            path == "/api/auth/profile" -> json("{}")
             path == "/api/auth/totp" -> json("""{"enabled":false}""")
             path == "/api/auth/me" -> json("""{"account":{"id":"1","username":"viewer","name":"Viewer","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_integrations":true,"manage_own_account":true}}""")
             else -> json("""{"error":"The server did not answer."}""", HttpStatusCode.NotFound)

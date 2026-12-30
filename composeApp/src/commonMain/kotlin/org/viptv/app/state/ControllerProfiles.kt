@@ -43,9 +43,12 @@ internal class ProfileReturn(val screen: Screen, val home: org.viptv.engine.wire
     constructor(state: ApplicationState) : this(state.screen, state.home, state.homeGenres, state.profileToOpen)
 }
 
+private const val PROFILE_WRITES_MILLIS = 6_000L
+
 internal suspend fun ApplicationController.openProfile(id: String, pin: String? = null, leaving: ProfileReturn? = null) {
     saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
+    finishWrites(PROFILE_WRITES_MILLIS)
     val device = local
     val result = if (device != null) {
         beginHomeTransition(id)
@@ -106,22 +109,31 @@ fun ApplicationController.createProfile(name: String, householdPin: String = "")
         askHouseholdPin("Add a profile") { createProfile(name) }
         return@profileMutation
     }
-    unlockHousehold(connection, householdPin)
-    if (local != null) requireNotNull(local).createProfile(name) else requireNotNull(connection).createProfile(name)
-    val next=local?.bootstrap() ?: requireNotNull(connection).bootstrap()
-    updateState { current -> current.copy(profiles=next.profiles, profileManagement=next.profileManagement,error=null) }
+    val session = sessionOwner()
+    unlockHousehold(session.remote, householdPin)
+    if (session.local != null) session.local.createProfile(name) else requireNotNull(session.remote).createProfile(name)
+    val next = session.bootstrap()
+    updateSession(session) { it.withProfilesOf(next) }
 }
 
-fun ApplicationController.renameProfile(name: String, pin: String, householdPin: String = ""): Unit = profileMutation(PROFILE_RENAME) {
-    val id=mutable.value.profileToEdit ?: throw LocalFailure("Choose a profile first.")
+internal suspend fun SessionOwner.bootstrap(): Bootstrap = local?.bootstrap() ?: requireNotNull(remote).bootstrap()
+
+internal fun ApplicationState.withProfilesOf(next: Bootstrap) = copy(profiles = next.profiles, profileManagement = next.profileManagement)
+
+/** Only the page that asked for the write goes back to the list: a viewer who has left it stays where they are. */
+private fun ApplicationState.leavingEditor(id: String) =
+    if (screen == Screen.ProfileEdit && profileToEdit == id) copy(screen = Screen.Profiles, managingProfiles = true) else this
+
+fun ApplicationController.renameProfile(name: String, pin: String, householdPin: String = ""): Unit = profileEdit(PROFILE_RENAME) { id ->
     if (local == null && householdPin.isEmpty() && householdWritesGated()) {
         askHouseholdPin("Change this profile’s name") { renameProfile(name, pin) }
-        return@profileMutation
+        return@profileEdit
     }
-    unlockHousehold(connection, householdPin)
-    if (local != null) requireNotNull(local).renameProfile(id,name,pin) else requireNotNull(connection).renameProfile(id,name)
-    val next=local?.bootstrap() ?: requireNotNull(connection).bootstrap()
-    updateState { current -> current.copy(profiles=next.profiles, profileManagement=next.profileManagement,screen=Screen.Profiles,managingProfiles=true) }
+    val session = sessionOwner()
+    unlockHousehold(session.remote, householdPin)
+    if (session.local != null) session.local.renameProfile(id, name, pin) else requireNotNull(session.remote).renameProfile(id, name)
+    val next = session.bootstrap()
+    updateSession(session) { it.withProfilesOf(next).leavingEditor(id) }
 }
 
 fun ApplicationController.setProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = ""): Unit {
@@ -133,39 +145,44 @@ fun ApplicationController.setProfileAvatar(style: String, choice: Int, pin: Stri
             askHouseholdPin("Change this profile’s avatar") { setProfileAvatar(style, choice, pin) }
             return@profileMutation
         }
-        unlockHousehold(connection, householdPin)
-        if (local != null) requireNotNull(local).setProfileAvatar(id,style,choice,pin) else requireNotNull(connection).setProfileAvatar(id,style,choice)
-        val next=local?.bootstrap() ?: requireNotNull(connection).bootstrap()
-        updateState { current -> current.copy(profiles=next.profiles, profileManagement=next.profileManagement) }
+        val session = sessionOwner()
+        unlockHousehold(session.remote, householdPin)
+        if (session.local != null) session.local.setProfileAvatar(id, style, choice, pin) else requireNotNull(session.remote).setProfileAvatar(id, style, choice)
+        val next = session.bootstrap()
+        updateSession(session) { it.withProfilesOf(next) }
     }
 }
 
-fun ApplicationController.deleteProfile(pin: String, householdPin: String = ""): Unit = profileMutation(PROFILE_DELETE) {
-    val id=mutable.value.profileToEdit ?: throw LocalFailure("Choose a profile first.")
+fun ApplicationController.deleteProfile(pin: String, householdPin: String = ""): Unit = profileEdit(PROFILE_DELETE) { id ->
     if (local == null && householdPin.isEmpty() && householdWritesGated()) {
         askHouseholdPin("Delete this profile") { deleteProfile(pin) }
-        return@profileMutation
+        return@profileEdit
     }
-    unlockHousehold(connection, householdPin)
-    if (local != null) requireNotNull(local).deleteProfile(id,pin) else requireNotNull(connection).deleteProfile(id)
+    val session = sessionOwner()
+    unlockHousehold(session.remote, householdPin)
+    if (session.local != null) session.local.deleteProfile(id, pin) else requireNotNull(session.remote).deleteProfile(id)
     forgetProfileMemory(id)
-    val next=local?.bootstrap() ?: requireNotNull(connection).bootstrap()
-    if (mutable.value.selectedProfile == id) {
+    val next = session.bootstrap()
+    if (owns(session) && session.profile == id) {
         progressJob?.cancel(); subtitleDiscovery?.cancel(); liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
-        cancelLiveFavoriteMutations()
         releaseRemotePlayback()?.join()
         accept(next, screen = Screen.Profiles)
         updateState { next -> next.copy(managingProfiles = true) }
-    } else updateState { current -> current.copy(profiles=next.profiles, profileManagement=next.profileManagement,
-        screen=Screen.Profiles,managingProfiles=true,profileToEdit=null,profileToOpen=null) }
+    } else updateSession(session) { it.withProfilesOf(next).leavingEditor(id).copy(profileToEdit = it.profileToEdit.takeIf { edited -> edited != id },
+        profileToOpen = it.profileToOpen.takeIf { opened -> opened != id }) }
 }
 
-fun ApplicationController.setProfilePin(oldPin: String, newPin: String) = profileMutation(PROFILE_PIN) {
-    val id=mutable.value.profileToEdit ?: throw LocalFailure("Choose a profile first.")
+fun ApplicationController.setProfilePin(oldPin: String, newPin: String) = profileEdit(PROFILE_PIN) { id ->
     val device = local ?: throw LocalFailure("This server uses an account parent PIN. Open Parental controls to manage it.")
-    device.setProfilePin(id,oldPin,newPin)
-    val next=local?.bootstrap() ?: requireNotNull(connection).bootstrap()
-    updateState { current -> current.copy(profiles=next.profiles, profileManagement=next.profileManagement,screen=Screen.Profiles,managingProfiles=true) }
+    val session = sessionOwner()
+    device.setProfilePin(id, oldPin, newPin)
+    val next = session.bootstrap()
+    updateSession(session) { it.withProfilesOf(next).leavingEditor(id) }
+}
+
+private fun ApplicationController.profileEdit(action: String, operation: suspend (String) -> Unit) {
+    val edited = mutable.value.profileToEdit
+    profileMutation(action) { operation(edited ?: throw LocalFailure("Choose a profile first.")) }
 }
 
 // The dialog that was confirmed names the write, so its button draws the pending state and a repeat press is dropped.
@@ -173,7 +190,7 @@ internal fun ApplicationController.profileMutation(action: String, optimistic: (
     revert: (ApplicationState) -> ApplicationState = { it }, operation: suspend () -> Unit) {
     // One profile write at a time: a second dialog must not stack on, or replace, the write already running.
     if (mutable.value.mutations.running(MutationKind.Profile)) return
-    mutate(profileMutationTarget(action), optimistic, revert, message = { notDone(profileNotDone(action), it) }, ownsControllerJob = true, operation = operation)
+    mutate(profileMutationTarget(action), optimistic, revert, message = { notDone(profileNotDone(action), it) }, operation = operation)
 }
 
 private fun profileNotDone(action: String) = when (action) {

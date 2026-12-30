@@ -22,6 +22,7 @@ data class PendingMutations(val entries: Map<MutationTarget, PendingMutation> = 
     fun failure(target: MutationTarget): String? = failed(target)?.reason
     fun canRetry(target: MutationTarget): Boolean = failed(target)?.canRetry == true
     fun running(kind: MutationKind): Boolean = entries.any { it.key.kind == kind && it.value.phase == MutationPhase.Running }
+    internal fun keeping(running: (MutationTarget) -> Boolean) = copy(entries = entries.filterKeys(running))
     internal fun starting(target: MutationTarget) = copy(entries = entries + (target to PendingMutation(MutationPhase.Running)))
     internal fun failed(target: MutationTarget, failure: WriteFailure) = copy(entries = entries + (target to PendingMutation(MutationPhase.Failed, failure)))
     internal fun settled(target: MutationTarget) = copy(entries = entries - target)

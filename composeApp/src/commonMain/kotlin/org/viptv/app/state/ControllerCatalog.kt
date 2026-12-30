@@ -22,6 +22,10 @@ fun ApplicationController.retryHome() = askOnce("Home") { refresh(); job }
 fun ApplicationController.refresh() = run {
     val pending = mutable.value.profileToOpen?.takeIf { mutable.value.screen == Screen.Home && mutable.value.home == null }
     if (pending != null) { openProfile(pending); return@run }
+    if (mutable.value.policyRefreshNeeded) {
+        joinWrites(MutationKind.Preference, MutationKind.Profile)
+        if (!mutable.value.policyRefreshNeeded) return@run
+    }
     progressJob?.join()
     val profile = mutable.value.selectedProfile
     val device = local
@@ -31,10 +35,11 @@ fun ApplicationController.refresh() = run {
         result.copy(home = device.refreshHome(profile), continuation = continuationShown(device, profile)) else result
     currentCoroutineContext().ensureActive()
     if (refreshed.selected != profile) accept(refreshed, busy = true)
-    else if (mutable.value.screen == Screen.Home) refreshSnapshot(start, refreshed, busy = true, refreshDiscovery = true)
+    else if (mutable.value.screen == Screen.Home) refreshSnapshot(start, refreshed, refreshDiscovery = true)
     else {
         publishHomeRead(start, refreshed.home, refreshed.homeWhole, loadedTitlesStay(refreshed.revisions)) { state, home ->
-            state.copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap())
+            state.withSettings(refreshed.preferences, refreshed.profileManagement)
+                .copy(home = home, homeRowBusy = emptySet(), homeRowErrors = emptyMap())
         }
         adoptContinuation(start, refreshed.continuation)
         freshness.homeBuilt(refreshed.revisions)

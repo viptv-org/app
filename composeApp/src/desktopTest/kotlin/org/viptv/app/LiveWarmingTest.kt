@@ -64,7 +64,7 @@ class LiveWarmingTest {
             controller.liveSurfGuideJob?.cancel()
             controller.playerSourcesJob?.cancel()
             controller.liveSurf.stop()
-            controller.cancelLiveFavoriteMutations()
+            controller.writes.jobs { true }.forEach { it.cancel() }
             remote.close()
         }
     }

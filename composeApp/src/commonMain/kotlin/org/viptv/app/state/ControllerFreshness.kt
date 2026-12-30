@@ -145,8 +145,8 @@ private suspend fun ApplicationController.checkRevisions(owner: QuietOwner) {
     if (freshness.changed(observed)) refreshQuietly(owner, observed, detail = false) else freshness.adopt(observed)
 }
 
-private fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState = copy(
-    profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement, preferences = changed ?: preferences)
+internal fun ApplicationState.withSettings(changed: PreferencesSnapshot?, management: ProfileManagement?): ApplicationState =
+    withReadPreferences(changed).copy(profiles = management?.cards() ?: profiles, profileManagement = management ?: profileManagement)
 
 private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner, start: ReadStart, delta: V4SyncResult.LibraryDelta) {
     publishRead(start) { state ->
@@ -190,7 +190,7 @@ private suspend fun ApplicationController.applyV4FullDelta(owner: QuietOwner, st
     val stay = loadedTitlesStay(delta.revisions)
     val home = delta.home?.home
     if (delta.home != null) publishHome(start, home, stay, delta.home.rowsBelow == null)
-    updateState { state ->
+    publishRead(start) { state ->
         state.withSettings(delta.preferences, delta.profileManagement).copy(
             discoveryMediaTypes = delta.discoverySummary?.mediaTypes?.takeIf { it.isNotEmpty() } ?: state.discoveryMediaTypes,
             policyRefreshNeeded = false,
@@ -224,7 +224,7 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
     val libraryMoved = observed?.let(freshness::libraryChanged) ?: true
     val addonsMoved = observed?.let(freshness::addonsChanged) ?: false
     val configurationMoved = observed?.let(freshness::configurationChanged) ?: false
-    if (addonsMoved || configurationMoved) addonOperation?.join()
+    if (addonsMoved || configurationMoved) { addonRead?.join(); joinWrites(MutationKind.Addon) }
     val device = owner.local
     val start = readStart()
     var stay = true
@@ -262,9 +262,8 @@ private suspend fun ApplicationController.refreshQuietly(owner: QuietOwner, obse
         stay = loadedTitlesStay(result.revisions ?: observed)
         publishHome(start, result.home, stay, result.homeWhole)
         adoptContinuation(start, result.continuation)
-        updateState { state ->
-            state.copy(profiles = result.profiles, profileManagement = result.profileManagement ?: state.profileManagement,
-                preferences = result.preferences ?: state.preferences, policyRefreshNeeded = false)
+        publishRead(start) { state ->
+            state.withSettings(result.preferences, result.profileManagement).copy(profiles = result.profiles, policyRefreshNeeded = false)
         }
         result.library?.let { updateLibrary(start, it, membership = result.libraryMembership) }
         freshness.homeBuilt(result.revisions ?: observed)
@@ -341,20 +340,29 @@ private suspend fun ApplicationController.reloadVisibleLibrary(owner: QuietOwner
     }
 }
 
+internal fun ApplicationController.reloadShownTitles() {
+    val owner = QuietOwner(connection, local, mutable.value.selectedProfile ?: return)
+    dropListedTitles()
+    scope.launch { quietly(owner) { reloadOnDisplay(owner, libraryMoved = true, stay = false, detail = true) } }
+}
+
 private suspend fun ApplicationController.reloadAddonsQuietly(owner: QuietOwner) {
     val remote = owner.remote ?: return
     while (true) {
-        addonOperation?.join()
-        val followed = addonOperation
+        addonRead?.join()
+        joinWrites(MutationKind.Addon)
+        val followed = addonRead
+        val written = writes.landed(MutationKind.Addon)
+        fun moved() = addonRead !== followed || writes.landed(MutationKind.Addon) != written
         val result = remote.addons(owner.profile)
         if (!current(owner)) return
-        if (addonOperation !== followed) continue
+        if (moved()) continue
         val keepBrowse = mutable.value.screen in BROWSE_LISTS
         publishAddons(result, keepBrowse = keepBrowse, refreshDiscovery = false)
         val version = beginDiscoveryMediaTypesRefresh()
         val controls = fetchDiscoveryControls(owner.local, remote, owner.profile)
         if (!current(owner)) return
-        if (addonOperation !== followed) continue
+        if (moved()) continue
         if (controls != null) publishDiscoveryMediaTypes(version, controls.availableTypes())
         return
     }

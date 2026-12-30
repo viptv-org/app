@@ -546,6 +546,7 @@ fun ApplicationController.disconnect() {
     val prior=local
     val priorJob = job
     generation++; priorJob?.cancel(); connection = null; local = null
+    writes.jobs { true }.forEach { it.cancel() }
     updateServer = null
     localPersistenceWarning = null
     signInChallenge = null
@@ -570,6 +571,7 @@ fun ApplicationController.signOut() = run {
     releasePlaybackSession()?.join()
     val remote = connection
     val device = local
+    finishWrites(signOutTimeoutMillis)
     if (remote != null) remote.signOut(signOutTimeoutMillis)
     else if (offline && device == null) {
         try { withNativeSessionStoreLock(sessionStore) {
@@ -632,17 +634,16 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
         manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
         accountRole = connection?.accountRole ?: "member", accountAccess = connection?.accountAccess,
-        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
+        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds,
         discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
-        profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
+        profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup()).withPreferences(value.preferences)
     val read = withUnsentFinishes(if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
         titleVisit = keep.titleVisit, pickedDetailSeason = keep.pickedDetailSeason,
         detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted)
-    val start = readStart()
-    mutable.value = withNewerChanges(start, mutable.value, read)
+    mutable.value = withNewerChanges(readStart(), mutable.value, read)
     if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
-    adoptSnapshot(start, value)
+    adoptSnapshot(readStart(), value)
     loadRowsBelow(value)
     refreshCastSender()
 }
@@ -670,15 +671,15 @@ private fun ApplicationController.loadRowsBelow(value: Bootstrap) {
 
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
-internal fun ApplicationController.refreshSnapshot(start: ReadStart, value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
+internal fun ApplicationController.refreshSnapshot(start: ReadStart, value: Bootstrap, refreshDiscovery: Boolean = false) {
     openServer(value)
     val stay = loadedTitlesStay(value.revisions)
     startSnapshot(value)
     val access = connection?.accountAccess
-    publishHomeRead(start, value.home, value.homeWhole, stay) { next, home -> next.copy(busy = busy, profiles = value.profiles,
+    publishHomeRead(start, value.home, value.homeWhole, stay) { next, home -> next.withReadPreferences(value.preferences).copy(profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
         selectedProfile = value.selected ?: next.selectedProfile, home = home,
-        preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
+        policyRefreshNeeded = false,
         manageIntegrations = if (access != null) access.manageIntegrations else next.manageIntegrations,
         manageOwnAccount = if (access != null) access.manageOwnAccount else next.manageOwnAccount,
         accountAccess = access ?: next.accountAccess) }

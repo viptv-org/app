@@ -23,15 +23,15 @@ class ProfileAdministrationTest {
         }){configureTransport()}
         val remote=RemoteConnection("https://fixture.example",client=client,browserMode=true);val controller=ApplicationController(this, store)
         controller.connection=remote;controller.mutable.value=ApplicationState(screen=Screen.Profiles,profileToEdit="one",profiles=listOf(Profile("one","One",null)))
-        try{controller.createProfile("New");entered.await();val original=controller.job
+        try{controller.createProfile("New");entered.await();val original=controller.writes.jobs{true}.single()
             controller.createProfile("New");controller.renameProfile("Other","");controller.setProfileAvatar("clay",2,"");controller.deleteProfile("");controller.setProfilePin("","1234");controller.selectProfile("one")
-            assertSame(original,controller.job);assertTrue(original!!.isActive);assertEquals(1,writes)
+            assertEquals(listOf(original),controller.writes.jobs{true});assertTrue(original.isActive);assertEquals(1,writes)
             release.complete(Unit);original.join();assertEquals(1,writes);assertEquals(1,bootstraps);assertFalse(controller.state.value.busy)
-        }finally{release.complete(Unit);controller.job?.cancelAndJoin();remote.close()}
+        }finally{release.complete(Unit);controller.finishWork();remote.close()}
     }
     @Test fun remotePinActionExplainsAccountPolicyWithoutAnyPerProfilePinRequest()=runBlocking<Unit>{
         var requests=0;val client=HttpClient(MockEngine{requests++;error("No per-profile PIN API")}){configureTransport()};val remote=RemoteConnection("https://fixture.example",client=client,browserMode=true);val c=ApplicationController(this, store);c.connection=remote;c.mutable.value=ApplicationState(screen=Screen.ProfileEdit,profileToEdit="one")
-        try{c.setProfilePin("","1234");c.job?.join();assertEquals(0,requests);assertTrue(c.state.value.mutations.failure(profileMutationTarget(PROFILE_PIN)).orEmpty().contains("account parent PIN"));assertFalse(c.state.value.mutations.failure(profileMutationTarget(PROFILE_PIN)).orEmpty().contains("HTTPS"))}finally{remote.close()}
+        try{c.setProfilePin("","1234");c.finishWork();assertEquals(0,requests);assertTrue(c.state.value.mutations.failure(profileMutationTarget(PROFILE_PIN)).orEmpty().contains("account parent PIN"));assertFalse(c.state.value.mutations.failure(profileMutationTarget(PROFILE_PIN)).orEmpty().contains("HTTPS"))}finally{remote.close()}
     }
     @Test fun existingSettingsEntryPreservesProfileScopeAndResetsOnOrdinaryNavigation()=runBlocking<Unit>{
         val client=HttpClient(MockEngine{error("Existing preferences need no transport")}){configureTransport()};val remote=RemoteConnection("https://fixture.example",client=client,browserMode=true);val c=ApplicationController(this, store);c.connection=remote

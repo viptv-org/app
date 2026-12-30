@@ -128,7 +128,7 @@ internal class SettingsProgressLabelsTest {
                 page.controller.mutable.value = page.state.copy(parentSettings = kidsHousehold, profileManagement = kidsHousehold, error = null)
                 page.server.holdEverything()
                 page.controller.write()
-                page.until("a running save") { page.state.busy || page.state.mutations.running(MutationKind.Profile) }
+                page.until("a running save") { MutationKind.entries.any(page.state.mutations::running) }
                 page.frames(20)
                 val shown = page.labels().filter { "…" in it }
                 "$section shows $shown while it saves $change".takeIf { shown != listOf("Saving…") }

@@ -11,11 +11,17 @@ data class KeptServer(val origin: String?, val device: Boolean, val restricted: 
     val name: String? get() = origin?.substringAfter("://")?.trimEnd('/')
 }
 
-internal class HeldSession(val server: KeptServer, val state: ApplicationState, val remote: RemoteConnection?, val device: LocalConnection?,
+internal class HeldSession(val server: KeptServer, state: ApplicationState, val remote: RemoteConnection?, val device: LocalConnection?,
     val updateServer: String?, val offlineStart: Boolean, val offlineLanding: Boolean, val persistenceWarning: String?, val unsentProgress: ProgressWrite?,
     val readingLibrary: Boolean) {
+    var state = state
+        private set
     var signIn: SignInStore? = null
     var releasing = false
+
+    fun holds(session: SessionOwner) = session == SessionOwner(remote, device, state.selectedProfile)
+
+    fun update(session: SessionOwner, change: (ApplicationState) -> ApplicationState) { if (holds(session)) state = change(state) }
 }
 
 internal const val LOCAL_NOT_SAVED = "This connection could not be remembered. Choose local mode again after restarting."
@@ -68,7 +74,7 @@ fun ApplicationController.returnToServer() {
     backend.answered()
     if (lost) backend.unreachable()
     if (held.remote != null) downloadEngine?.serverReachable(!lost)
-    mutable.value = withConnectivity(held.state.settled())
+    mutable.value = withConnectivity(held.state.settled { mutationJobs[it]?.isActive == true })
     refreshCastSender()
     if (pendingProgress != null) retryProgress()
     when {
@@ -86,8 +92,9 @@ private fun ApplicationController.resumeHeld(held: HeldSession, lost: Boolean) {
     else if (!lost) requestQuiet(QuietWork.Refresh)
 }
 
-private fun ApplicationState.settled(): ApplicationState = copy(busy = false, mutations = PendingMutations(), pendingAction = null,
-    openingSource = null, findingSources = false, playback = null, playbackFailure = null, settingsReturnsToPlayer = false,
+private fun ApplicationState.settled(running: (MutationTarget) -> Boolean): ApplicationState = copy(busy = false,
+    mutations = mutations.keeping(running), savedOverrides = savedOverrides.filterKeys { running(MutationTarget(MutationKind.MyList, it)) }, pendingAction = null,
+    parentTitles = parentTitles.takeUnless { busy }, openingSource = null, findingSources = false, playback = null, playbackFailure = null, settingsReturnsToPlayer = false,
     liveReconnecting = false, liveGuideLoading = false, nextEpisodeLoading = false, homeRowBusy = emptySet(),
     detailLoadingOffset = null, offlineRetrying = false, householdPinTitle = null)
 
@@ -99,6 +106,7 @@ internal suspend fun ApplicationController.releaseHeldSession(localVault: Boolea
     val held = heldSession.value ?: return
     held.releasing = true
     withContext(NonCancellable) {
+        finishWrites(signOutTimeoutMillis)
         held.remote?.retire()
         held.device?.close()
         val kept = held.remote?.server ?: held.server.origin?.let { ServerIdentity.of(it) }

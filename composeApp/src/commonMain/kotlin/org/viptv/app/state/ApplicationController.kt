@@ -225,18 +225,20 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var quietPending: QuietWork? = null
     internal var quietDetail = false
     internal var freshnessWatcher: Job? = null
-    internal var addonOperation: Job? = null
+    internal var addonRead: Job? = null
+    internal var addonFollowUp: Job? = null
     internal var addonOrderWanted: List<String>? = null
     internal val discoveryMediaTypesGate = SynchronizedObject()
     internal var discoveryMediaTypesJob: Job? = null
     internal var discoveryMediaTypesVersion = 0L
+    internal val writes = RunningWrites()
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
     internal val listChanges = mutableMapOf<MutationTarget, ListChange>()
     internal var historyClear: HistoryClear? = null
     internal val openTitleMenus = mutableSetOf<MutationTarget>()
-    internal var preferenceConfirmed: PreferencesSnapshot? = null
     internal val preferencePending = mutableListOf<PreferenceWrite>()
+    internal var preferenceSent: List<PreferenceWrite> = emptyList()
     internal val preferenceRetries = mutableMapOf<MutationTarget, PreferenceRetry>()
     internal var preferenceWorker: Job? = null
     internal val signedOutDevices = mutableSetOf<String>()
@@ -259,13 +261,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var serverCheck: Job? = null
 
     init { startDownloads() }
-
-    // The quiet lane and Back wait on the controller's operation job, so a write that must not be reloaded under
-    // hands claims it instead of leaving it pointing at nothing; the write then owns the busy its claim replaced.
-    internal fun claimOperation(task: Job) {
-        val current = synchronized(runGate) { job = task; ++generation }
-        task.invokeOnCompletion { settle(current) }
-    }
 
     // The operation starts on a later dispatch, so whatever the next frame must draw goes in `pending`.
     internal fun run(pending: (ApplicationState) -> ApplicationState = { it }, quiet: Boolean = false, operation: suspend () -> Unit) {
