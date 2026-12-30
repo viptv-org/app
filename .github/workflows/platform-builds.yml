@@ -1,33 +1,359 @@
-name: Windows installed smoke
-on: workflow_dispatch
+name: Experimental KMP platforms
+on:
+  workflow_dispatch:
+    inputs:
+      android_only:
+        description: Build only the Android release
+        type: boolean
+        default: false
+      default_server:
+        description: Optional HTTPS sign-in origin
+        type: string
+        default: ''
+      cache_experiment:
+        description: Android cache verification scenario
+        type: choice
+        options: [none, cold, kotlin, native, corrupt]
+        default: none
+  push:
+    branches: [main, experiment/kmp-v2]
 permissions:
-  actions: read
   contents: read
+  actions: read
+concurrency:
+  group: kmp-platforms-${{ (inputs.android_only || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.android_only }}
 jobs:
-  verify:
-    runs-on: windows-2025
-    timeout-minutes: 5
+  desktop:
+    if: ${{ !inputs.android_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: kmp-desktop-${{ matrix.os }}-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      APT_PACKAGES: libdbus-1-dev libmpv2 mpv patchelf
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v7
         with:
-          name: VIPTV-Windows-Native
-          run-id: 52673591477
-          github-token: ${{ github.token }}
-      - shell: pwsh
+          submodules: recursive
+          fetch-depth: 0
+      - name: Reclaim hosted Linux runner space
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-java@v6
+        if: runner.os != 'macOS'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Java
+        if: runner.os == 'macOS'
+        run: bash scripts/ci/install-java-macos.sh
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Compute the apt deb cache key
+        if: runner.os == 'Linux'
+        run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
+      - name: Restore the apt deb cache
+        if: runner.os == 'Linux'
+        id: apt-debs
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
+      - name: Install Linux keyring build dependencies
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        shell: bash
+        run: bash scripts/ci/install-apt-packages.sh
+      - name: Save the apt deb cache
+        if: always() && runner.os == 'Linux' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
+      - name: Install macOS native build tools
+        if: runner.os == 'macOS'
+        timeout-minutes: 12
+        run: brew install meson ninja pkgconf autoconf automake libtool cmake gettext
+      - name: Compute the macOS mpv runtime key
+        if: runner.os == 'macOS'
+        id: macos-mpv-key
+        shell: bash
+        run: echo "key=$(python3 tools/build_mpv_macos.py --fingerprint)" >> "$GITHUB_OUTPUT"
+      - name: Restore the macOS mpv runtime
+        if: runner.os == 'macOS'
+        id: macos-mpv-runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
+      - name: Build the macOS mpv runtime
+        if: runner.os == 'macOS' && steps.macos-mpv-runtime.outputs.cache-hit != 'true'
+        id: macos-mpv-build
+        run: python3 tools/build_mpv_macos.py
+      - name: Save the macOS mpv runtime
+        if: runner.os == 'macOS' && steps.macos-mpv-runtime.outputs.cache-hit != 'true' && steps.macos-mpv-build.outcome == 'success' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
+        uses: actions/cache/save@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
+      - name: Pin the macOS deployment target
+        if: runner.os == 'macOS'
+        shell: bash
+        run: echo "MACOSX_DEPLOYMENT_TARGET=$(cat tools/macos-deployment-target.txt)" >> "$GITHUB_ENV"
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-msitools
+            mingw-w64-ucrt-x86_64-ffmpeg
+            autoconf automake libtool make patch
+          cache: ${{ github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' }}
+      - name: Locate MSYS2 UCRT64 tools
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: echo "VIPTV_MPV_PREFIX=$(cygpath -m /ucrt64)" >> "$GITHUB_ENV"
+      - name: Compute the Windows mpv runtime key
+        if: runner.os == 'Windows'
+        id: windows-mpv-key
+        shell: msys2 {0}
+        run: echo "key=$(python3 tools/build_mpv_windows.py --fingerprint)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Windows mpv runtime
+        if: runner.os == 'Windows'
+        id: windows-mpv-runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/mpv-windows/runtime
+            build/mpv-windows/tools
+            build/mpv-windows/fingerprint
+          key: windows-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.windows-mpv-key.outputs.key }}
+      - name: Build the Windows mpv runtime
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true'
+        id: windows-mpv-build
+        shell: msys2 {0}
+        run: python3 tools/build_mpv_windows.py
+      - name: Save the Windows mpv runtime
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true' && steps.windows-mpv-build.outcome == 'success' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/mpv-windows/runtime
+            build/mpv-windows/tools
+            build/mpv-windows/fingerprint
+          key: windows-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.windows-mpv-key.outputs.key }}
+      - name: Verify the Windows mpv runtime
+        if: runner.os == 'Windows'
+        run: python3 tools/verify_mpv_windows_runtime.py --runtime build/mpv-windows/runtime --tools build/mpv-windows/tools --json-out "${{ runner.temp }}/windows-mpv-runtime.json"
+      - name: Use the Windows mpv runtime
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "VIPTV_MPV_RUNTIME_DIR=$(cygpath -m "$GITHUB_WORKSPACE")/build/mpv-windows/runtime" >> "$GITHUB_ENV"
+      - name: Install native tools and Android compile platform
+        shell: bash
         run: |
-          (Get-FileHash .\VIPTV-Native-Windows-x64.exe).Hash
-          $setup=Start-Process .\VIPTV-Native-Windows-x64.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-          if ($setup.ExitCode) { throw "Setup failed" }
-          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
-          $env:Path="$env:WINDIR\system32;$env:WINDIR"
-          $exe="$env:LOCALAPPDATA\Programs\VIPTV Native\VIPTV.exe"
-          $p=Start-Process $exe -PassThru
-          Start-Sleep 12
-          $p.Refresh()
-          if ($p.HasExited -or !$p.MainWindowHandle) { throw 'No window' }
-          Write-Host "Native window: $($p.MainWindowTitle)"
-          $p.CloseMainWindow() | Out-Null
-          if (!$p.WaitForExit(8000)) { $p.Kill() }
-          $env:VIPTV_MPV_SMOKE_TEST="$env:RUNNER_TEMP\result.txt"
-          $video=Start-Process $exe -Wait -PassThru
-          if ($video.ExitCode -or !(Test-Path $env:VIPTV_MPV_SMOKE_TEST)) { throw 'Player initialization failed' }
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup default 1.98.0
+      - name: Compute the portable Linux mpv runtime cache key
+        if: runner.os == 'Linux'
+        id: mpv-key
+        run: echo "key=$(python3 tools/build_linux_mpv_runtime.py --print-cache-key)" >> "$GITHUB_OUTPUT"
+      - name: Restore the portable Linux mpv runtime
+        if: runner.os == 'Linux'
+        id: mpv-runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/linux-mpv/runtime
+          key: ${{ steps.mpv-key.outputs.key }}
+      - name: Build the portable Linux mpv runtime
+        if: runner.os == 'Linux' && steps.mpv-runtime.outputs.cache-hit != 'true'
+        run: python3 tools/build_linux_mpv_runtime.py --output "$RUNNER_TEMP/linux-mpv/runtime" --cache "$RUNNER_TEMP/linux-mpv-sources"
+      - name: Save the portable Linux mpv runtime
+        if: runner.os == 'Linux' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.mpv-runtime.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/linux-mpv/runtime
+          key: ${{ steps.mpv-key.outputs.key }}
+      - name: Verify the portable Linux mpv runtime
+        if: runner.os == 'Linux'
+        run: python3 tools/verify_linux_mpv_runtime.py --runtime "$RUNNER_TEMP/linux-mpv/runtime"
+      - name: Use the portable Linux mpv runtime
+        if: runner.os == 'Linux'
+        run: echo "VIPTV_MPV_RUNTIME_DIR=$RUNNER_TEMP/linux-mpv/runtime" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Check out the pinned torrent worker source
+        shell: bash
+        run: |
+          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
+      - name: Verify and package desktop
+        shell: bash
+        env:
+          VIPTV_DESKTOP_WINDOW_TEST: ${{ runner.os != 'Linux' && '1' || '' }}
+          VIPTV_WINDOW_SHOTS: ${{ runner.temp }}/window-shots
+        run: scripts/ci/gradle-retry.sh ./gradlew "-Pviptv.updateFallback=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/update-feed/update-{slug}.json" :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest --tests org.viptv.app.player.WindowsMediaSessionTest :composeApp:packageDistributionForCurrentOS
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-shots-${{ matrix.os }}
+          path: ${{ runner.temp }}/window-shots
+          if-no-files-found: ignore
+      - name: Check the packaged version
+        run: python3 tools/check_packaged_version.py composeApp/build/compose/binaries/main
+      - name: Verify bundled native runtime
+        run: python3 tools/verify_desktop.py
+      - name: Verify Linux desktop installer
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          deb=$(find composeApp/build/compose/binaries/main/deb -name '*.deb' -print -quit)
+          command -v Xvfb >/dev/null && command -v xwininfo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils >/dev/null; }
+          python3 tools/verify_desktop_installers.py --deb "$deb" --app-image composeApp/build/compose/binaries/main/app/VIPTV --logs-dir "$RUNNER_TEMP/installer-logs" --install --window-class --json-out "$RUNNER_TEMP/installer-logs/report.json"
+      - name: Install the deb in clean distributions
+        if: runner.os == 'Linux'
+        run: python3 tools/verify_linux_deb.py --deb composeApp/build/compose/binaries/main/deb/*.deb
+      - name: Play the packaged Windows runtime
+        if: runner.os == 'Windows'
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          python tools/check_windows_playback.py --app composeApp/build/compose/binaries/main/app \
+            --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --mpv build/mpv-windows/tools/mpv.exe \
+            --runtime build/mpv-windows/runtime --json-out "$RUNNER_TEMP/windows-playback.json"
+      - name: Time the first Windows play before and after
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true'
+        shell: bash
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          previous="$RUNNER_TEMP/previous-windows/app"
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow platform-builds.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name desktop-windows-latest --dir "$RUNNER_TEMP/previous-windows" || true
+          args=()
+          test -d "$previous" && args=(--previous-app "$previous")
+          python tools/measure_windows_first_play.py --app composeApp/build/compose/binaries/main/app \
+            "${args[@]}" --json-out "$RUNNER_TEMP/windows-first-play.json"
+          cat "$RUNNER_TEMP/windows-playback.json" "$RUNNER_TEMP/windows-first-play.json" || true
+      - name: Report Windows package sizes
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          msi=$(find composeApp/build/compose/binaries/main/msi -name '*.msi' -print -quit)
+          echo "msi $(stat -c%s "$msi") bytes ($msi)"
+          du -sk build/mpv-windows/runtime composeApp/build/compose/binaries/main/app
+          ls build/mpv-windows/runtime/*.dll | wc -l
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Windows'
+        with:
+          name: windows-runtime-report
+          path: ${{ runner.temp }}/windows-*.json
+          if-no-files-found: ignore
+      - name: Verify Windows MSI installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem composeApp/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/installer-logs" | Out-Null
+          python tools/verify_desktop_installers.py --msi $msi --logs-dir "$env:RUNNER_TEMP/installer-logs" --install --json-out "$env:RUNNER_TEMP/installer-logs/report.json"
+      - name: Check macOS minimum version
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_min_version.py
+      - name: Check the macOS runtime components
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_runtime_components.py
+      - name: Play the packaged macOS runtime
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_playback.py --app composeApp/build/compose/binaries/main/app
+      - name: Check macOS certificate trust
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_certificates.py --app composeApp/build/compose/binaries/main/app
+      - name: Packaging diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PYDIAG'
+          from pathlib import Path
+          for path in Path('composeApp/build/compose/logs').rglob('*-err.txt'):
+              print(str(path))
+              print(path.read_text(errors='replace'))
+          PYDIAG
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: packaging-logs-${{ matrix.os }}
+          path: composeApp/build/compose/logs
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/installer-logs
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.os }}
+          path: composeApp/build/compose/binaries/main/*/*
+          if-no-files-found: error
+  android:
+    uses: ./.github/workflows/android-release.yml
+    secrets:
+      ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+      ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+      ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+      ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+    with:
+      default_server: ${{ inputs.default_server || '' }}
+      cache_experiment: ${{ inputs.cache_experiment || 'none' }}
+  web:
+    if: ${{ !inputs.android_only }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: kmp-web-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0'
+      - name: Build Web independently
+        run: scripts/ci/gradle-retry.sh ./gradlew -Pkotlin.compiler.execution.strategy=in-process :composeApp:wasmJsBrowserDistribution
+      - name: Check the packaged version
+        run: python3 tools/check_packaged_version.py composeApp/build/dist/wasmJs/productionExecutable
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: composeApp/build/dist/wasmJs/productionExecutable
+          if-no-files-found: error
