@@ -37,8 +37,14 @@ import org.viptv.app.updates.updatePromptAllowed
 import org.viptv.app.updates.updateFeeds
 
 fun main() {
+    if (System.getProperty("org.graalvm.nativeimage.imagecode") == "runtime" && System.getProperty("java.home").isNullOrEmpty()) {
+        // Skiko loads libjawt.so relative to java.home, which Native Image leaves unset.
+        val executable = ProcessHandle.current().info().command().orElseThrow()
+        System.setProperty("java.home", File(executable).absoluteFile.parent)
+    }
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
     System.setProperty("sun.awt.noerasebackground", "true")
+    System.getenv("VIPTV_DESKTOP_BUILD_RESULT")?.let { org.viptv.app.updates.verifyDesktopBuild(it); return }
     SourceMemory.useDeviceStorage()
     if (System.getenv("VIPTV_MPV_SMOKE_TEST") != null) { org.viptv.app.player.mpv.verifyPackagedMpv(); return }
     if (System.getenv("VIPTV_MAC_NOW_PLAYING_SMOKE_TEST") != null) { org.viptv.app.player.verifyPackagedMacNowPlaying(); return }

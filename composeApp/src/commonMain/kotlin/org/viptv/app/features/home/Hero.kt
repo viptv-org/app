@@ -9,7 +9,7 @@ internal fun Hero(card: Card, compact: Boolean, television: Boolean, open: (Card
     when {
         television -> TvHero(card, open, play, save = save, saved = saved)
         tablet -> TabletHero(card, open, play, navigate, save, saved, carousel, viewportHeight)
-        compact -> PhoneHero(card, play, save, saved, carousel)
+        compact -> PhoneHero(card, play, save, saved, carousel, open)
         else -> DesktopHero(card, open, play, browser, save, saved, carousel, viewportHeight, label)
     }
 }

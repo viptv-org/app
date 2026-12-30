@@ -1,7 +1,7 @@
 name: macOS re-queue
 on:
   workflow_run:
-    workflows: [iOS simulator, Experimental KMP platforms]
+    workflows: [iOS simulator, KMP platform builds]
     types: [completed]
   schedule:
     - cron: '3-59/10 * * * *'

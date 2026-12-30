@@ -162,7 +162,7 @@ internal fun TvConfirmDialog(scale: Float, title: String, body: String, confirm:
 @Composable
 internal fun TvDialogChoiceRow(label: String, selected: Boolean, scale: Float, stop: TvDialogStop, detail: String? = null, activate: () -> Unit) {
     TvAction(Modifier.tvDialogStop(stop).fillMaxWidth().heightIn(min = (72 * scale).dp).semantics { if (selected) this.selected = true },
-        scale, requester = stop.requester, ring = false, contentPadding = PaddingValues(horizontal = (28 * scale).dp),
+        scale, requester = stop.requester, contentPadding = PaddingValues(horizontal = (28 * scale).dp),
         arrangement = Arrangement.Start, activate = activate) { ink ->
         Column {
             Text(label, color = ink, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
@@ -192,7 +192,7 @@ internal fun TvNoticeDialog(scale: Float, title: String, body: String, action: S
 internal fun TvDialogChip(label: String, selected: Boolean, scale: Float, stop: TvDialogStop?, enabled: Boolean = true,
     activate: () -> Unit) {
     TvAction(Modifier.tvDialogFocusWatch(stop).heightIn(min = (56 * scale).dp), scale, requester = stop?.requester, enabled = enabled,
-        ring = false, cornerRadius = (28 * scale).dp, background = if (selected) Palette.text.copy(alpha = .22f) else Color(0xFF191919),
+        cornerRadius = (28 * scale).dp, background = if (selected) Palette.text.copy(alpha = .22f) else Color(0xFF191919),
         contentPadding = PaddingValues(horizontal = (22 * scale).dp), activate = activate) { ink ->
         Text(label, color = ink, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold)

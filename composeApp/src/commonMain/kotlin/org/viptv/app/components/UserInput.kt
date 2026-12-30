@@ -10,6 +10,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,8 +34,13 @@ import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 
 val LocalUserInput = staticCompositionLocalOf<() -> Unit> { {} }
 
-internal fun Modifier.reportsInput(report: () -> Unit): Modifier =
-    onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) report(); false }
+@Composable
+internal fun Modifier.reportsInput(report: () -> Unit): Modifier {
+    val release = LocalTvHoldRelease.current
+    return onPreviewKeyEvent {
+        if (it.type == KeyEventType.KeyDown) report()
+        release?.consumes(it) == true
+    }
         .pointerInput(report) {
             awaitPointerEventScope {
                 while (true) {
@@ -43,12 +49,13 @@ internal fun Modifier.reportsInput(report: () -> Unit): Modifier =
                 }
             }
         }
+}
 
 internal fun Modifier.reportsUserInput(): Modifier = composed { reportsInput(LocalUserInput.current) }
 
 @Composable
 fun UserInputRoot(report: () -> Unit, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalUserInput provides report) {
+    CompositionLocalProvider(LocalUserInput provides report, LocalTvHoldRelease provides remember { TvHoldRelease() }) {
         Box(Modifier.fillMaxSize().reportsInput(report), propagateMinConstraints = true) { content() }
     }
 }

@@ -24,7 +24,7 @@ include(":media3-ffmpeg")
 project(":media3-ffmpeg").projectDir = file("native/media3-ffmpeg")
 
 if (System.getenv("CI") != null) {
-    val versionedPackage = Regex("create(Release)?Distributable|package(Release)?(Deb|Msi|Dmg)|package\\w*(Debug|Release)|wasmJsBrowserDistribution|writeBuildVersion")
+    val versionedPackage = Regex("prepareDesktopNativeImage|writeDesktopConfig|package\\w*(Debug|Release)|wasmJsBrowserDistribution|writeBuildVersion")
     val shallow = providers.exec {
         workingDir(rootDir)
         commandLine("git", "rev-parse", "--is-shallow-repository")

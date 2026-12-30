@@ -33,7 +33,10 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.*
 import org.viptv.app.state.*
 import org.viptv.app.updates.ServerUpdateRequired
+import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.connection.ViptvClientIdentity
 import org.viptv.app.connection.browserOrigin
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.entry.*
 import org.viptv.app.features.home.HomeScreen
@@ -129,10 +132,14 @@ fun App(
     val contentScreen = if (castSources) state.sourceReturnScreen else state.screen
     val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && contentScreen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
+    val summaries = rememberUpdatedState(state.summaryCards)
     val cardActions = remember(controller, localMode, television) {
         CardActions(play = controller::continueTitle, toggleSave = { card -> controller.toggleFavorite(card, announced = television) },
             isSaved = { controller.state.value.isSaved(it) },
             chooseSource = controller::chooseSource, playFromStart = controller::playTitleFromStart,
+            enrichSummary = controller::enrichSummary, summary = { card ->
+                summaries.value[card.identity.id]?.takeIf { cardLookupKey(it) == cardLookupKey(card) }
+            },
             markWatched = if (localMode) null else { { card -> controller.toggleWatched(card, announced = television) } })
     }
     val titleMenuPresence = remember(controller) {
@@ -270,11 +277,10 @@ fun App(
             SideEffect { with(density) { phoneScroll.thresholdsPx(PhoneBarHide.toPx(), PhoneBarReveal.toPx()) } }
             LaunchedEffect(state.screen, phoneScroll) { phoneScroll.reset() }
             val barHeight = if (bottomBar) bottomBarClearance() else 0.dp
-            val barSlide = bottomBarSlide(hidden = phoneScroll.barHidden || keyboard)
             val windowShort = maxHeight < org.viptv.app.components.TabletMinSide
             val castMiniOverlay = castMini != null && !browser && !tablet
             val castMiniDocked = castMini != null && tablet
-            val barFade = if (castMiniOverlay) 0.dp else ScrollEdgeFadeHeight
+            val barFade = bottomBarFade(ViptvClientIdentity.platform, castMiniOverlay)
             val bottomInset = LocalBottomInset.current
             val castMiniReserve = if (castMiniOverlay && castMini != null) org.viptv.app.cast.castMiniHeight(castMini, maxWidth) else 0.dp
             val castMiniBase = Modifier.background(Palette.raised).padding(bottom = bottomInset)
@@ -369,7 +375,7 @@ fun App(
                           { RemoteHeaderButton(remoteTvName, showTip = !prefs.tipDismissed, dismissTip = watchOnTvState::dismissRemoteTip, open = { remoteOpen = true }) }
                       } else null
                   CompositionLocalProvider(LocalHomeGenres provides homeGenres, LocalNextEpisodes provides state.continueNext,
-                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides (barShown && !castMiniOverlay),
+                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides (barShown && barFade > 0.dp),
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
                       LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner },
@@ -510,13 +516,15 @@ fun App(
                     }
                     if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom))
                   } }
-                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = barHeight)
-                      .offset { androidx.compose.ui.unit.IntOffset(0, slidBy(barSlide.value, barHeight.toPx())) }) {
-                      org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
-                  }
-                  if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                      .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
-                      PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
+                  if (bottomBar || castMiniOverlay) PhoneBarMotion(phoneScroll, keyboard) { barSlide ->
+                      if (castMiniOverlay) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = barHeight)
+                          .offset { androidx.compose.ui.unit.IntOffset(0, slidBy(barSlide.value, barHeight.toPx())) }) {
+                          org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
+                      }
+                      if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                          .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
+                          PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
+                      }
                   }
                   notice?.let { shown ->
                       NoticeToast(shown, television, bottomBar, act = controller::runNoticeAction,
@@ -607,6 +615,9 @@ fun App(
 private fun browsePageKey(profile: String?, page: Screen) = "$profile:browse:${page.name}"
 
 private val BOTTOM_BAR_HIDDEN = setOf(Screen.Details, Screen.Sources, Screen.Settings)
+
+internal fun bottomBarFade(platform: ClientPlatform, castMiniOverlay: Boolean): Dp =
+    if (platform == ClientPlatform.AndroidPhone || castMiniOverlay) 0.dp else ScrollEdgeFadeHeight
 
 internal fun bottomBarShown(screen: Screen, compact: Boolean, browser: Boolean, desktopChrome: Boolean): Boolean =
     compact && !browser && !desktopChrome && screen !in BOTTOM_BAR_HIDDEN

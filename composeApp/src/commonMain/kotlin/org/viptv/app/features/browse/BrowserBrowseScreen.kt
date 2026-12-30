@@ -91,9 +91,6 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
     failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}) {
     val grid = rememberPageGridState()
     val restore = rememberPageRestore("browse")
-    val anchored = restore.anchor(cards.size) { cardLookupKey(cards[it]) }
-    PageRestore(grid, restore, target = { restore.anchor(cards.size) { cardLookupKey(cards[it]) } })
-    AutomaticPage(cards.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     val facets = remember(controls, query, screen) { browseFacets(controls, query, screen == Screen.Discover) }
     val applied = remember(facets, query) { appliedChips(facets, query) }
     val catalogOpen = remember { mutableStateOf(false) }
@@ -106,6 +103,9 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
     val otherCatalog = peers.count { it.type.equals(query.type, ignoreCase = true) } > 1
     val pageState = listPageState(cards.size, busy, error)
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val collection = rememberCatalogGrid(screen, cards, grid, restore, maxWidth)
+        PageRestore(grid, restore, target = collection::landing)
+        AutomaticPage(cards.size, busy, more) { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - collection.extra }
         val compact = maxWidth < 640.dp
         val gutter = pageGutter(television = false, tablet = false, browser = true, maxWidth)
         Column(Modifier.fillMaxSize().padding(start = gutter, end = gutter, top = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -132,11 +132,12 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
                 ListPageState.Content -> LazyVerticalGrid(GridCells.Adaptive(172.dp), state = grid,
                     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)) {
-                    itemsIndexed(cards, key = { _, card -> cardLookupKey(card) }) { index, card ->
-                        val key = cardLookupKey(card)
+                    collection.header(this, cards, open, heading = label)
+                    itemsIndexed(cards, key = { index, _ -> collection.keys[index] }) { index, card ->
+                        val key = collection.keys[index]
                         MediaCard(card, width = 172, portrait = true, showLabels = true, showFocusOutline = false,
                             open = { restore.mark(key, index); open(it) },
-                            modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index))
+                            modifier = collection.card(index))
                     }
                     if (cards.isNotEmpty() && !busy && pageError != null) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                         ListEndFooter(failed = true, retry = more ?: retry, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = false, scale = 1f)

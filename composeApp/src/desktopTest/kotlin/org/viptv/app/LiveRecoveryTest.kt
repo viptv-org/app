@@ -231,7 +231,6 @@ class LiveRecoveryTest {
             val server = Server()
             val controller = controller(server)
             tune(controller, shown)
-            controller.liveGatewayFallback += news.id
             for (wait in liveRecoveryDelaysMillis) {
                 hang(controller)
                 assertTrue(controller.state.value.liveReconnecting, case)
@@ -254,22 +253,21 @@ class LiveRecoveryTest {
             val noPicture = PlayerFact.Working(9_000_000, 0, fed = true)
             tune(controller, shown)
             showsNothing(controller, noPicture)
-            if (shown) {
-                advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
-                assertEquals(2, server.opens)
-                showsNothing(controller, noPicture)
-            }
+            advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
             assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(setOf(news.id), controller.liveGatewayFallback, "shown=$shown")
-            val opens = if (shown) 3 else 2
-            assertEquals(opens, server.opens, "shown=$shown")
+            assertTrue(controller.liveGatewayFallback.isEmpty(), "shown=$shown")
+            assertEquals(2, server.opens, "shown=$shown")
             showsNothing(controller, noPicture)
             assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(opens + 1, server.opens, "shown=$shown")
-            repeat(20) { if (controller.state.value.playbackFailure == null) { showsNothing(controller, noPicture); advanceTimeBy(liveRecoveryDelaysMillis.last() + 1); runCurrent() } }
+            assertEquals(3, server.opens, "shown=$shown")
+            for (delay in liveRecoveryDelaysMillis) {
+                showsNothing(controller, noPicture)
+                advanceTimeBy(delay + 1); runCurrent()
+            }
+            showsNothing(controller, noPicture)
             assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "shown=$shown")
             assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(opens + 2 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
+            assertEquals(3 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
             controller.closePlayer()
         }
     }

@@ -10,6 +10,8 @@ import coil3.request.ImageRequest
 import coil3.request.Options
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,56 +34,71 @@ internal class ImageFetchGate(
     private val heroReserve: Int = 1,
     private val heroHeadStart: Duration = 400.milliseconds,
 ) {
-    private class Waiter(val priority: ImagePriority, val order: Long) {
+    private class Waiter {
         val turn = CompletableDeferred<Unit>()
         var heroWaived = false
     }
 
     private val lock = Mutex()
-    private val waiting = mutableListOf<Waiter>()
-    private val running = IntArray(ImagePriority.entries.size)
-    private var nextOrder = 0L
+    private val waiting = Array(ImagePriority.entries.size) { ArrayDeque<Waiter>() }
+    private var running = 0
+    private var heroes = 0
 
     suspend fun <T> withSlot(priority: ImagePriority, block: suspend () -> T): T {
-        val waiter = lock.withLock { Waiter(priority, nextOrder++).also { waiting += it; dispatch() } }
-        try {
-            if (priority != ImagePriority.Hero && withTimeoutOrNull(heroHeadStart) { waiter.turn.await() } == null) {
-                lock.withLock { waiter.heroWaived = true; dispatch() }
-            }
-            waiter.turn.await()
-        } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) { lock.withLock { if (!waiting.remove(waiter)) finish(priority) } }
-            throw cancelled
+        val waiter = lock.withLock {
+            if (running < limit(priority) && (priority == ImagePriority.Hero || heroes == 0)) {
+                start(priority)
+                null
+            } else Waiter().also { waiting[priority.ordinal].addLast(it) }
         }
+        if (waiter != null) awaitSlot(priority, waiter)
         try {
+            currentCoroutineContext().ensureActive()
             return block()
         } finally {
             withContext(NonCancellable) { lock.withLock { finish(priority) } }
         }
     }
 
+    private suspend fun awaitSlot(priority: ImagePriority, waiter: Waiter) {
+        try {
+            if (priority != ImagePriority.Hero && withTimeoutOrNull(heroHeadStart) { waiter.turn.await() } == null) {
+                lock.withLock { waiter.heroWaived = true; dispatch() }
+            }
+            waiter.turn.await()
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                lock.withLock {
+                    if (waiting[priority.ordinal].remove(waiter)) dispatch() else finish(priority)
+                }
+            }
+            throw cancelled
+        }
+    }
+
+    private fun limit(priority: ImagePriority) = if (priority == ImagePriority.Hero) slots else slots - heroReserve
+
+    private fun start(priority: ImagePriority) {
+        running++
+        if (priority == ImagePriority.Hero) heroes++
+    }
+
     private fun finish(priority: ImagePriority) {
-        running[priority.ordinal]--
+        running--
+        if (priority == ImagePriority.Hero) heroes--
         dispatch()
     }
 
     private fun dispatch() {
-        var visibleBlocked = false
-        for (waiter in waiting.sortedWith(compareBy({ it.priority }, { it.order }))) {
-            val busy = running.sum()
-            val heroes = running[ImagePriority.Hero.ordinal] + waiting.count { it.priority == ImagePriority.Hero }
-            val clearOfHero = waiter.heroWaived || heroes == 0
-            val allowed = when (waiter.priority) {
-                ImagePriority.Hero -> busy < slots
-                ImagePriority.Visible -> busy < slots - heroReserve && clearOfHero
-                ImagePriority.Prefetch -> !visibleBlocked && busy < slots - heroReserve && clearOfHero
-            }
-            if (allowed) {
-                waiting.remove(waiter)
-                running[waiter.priority.ordinal]++
+        for (priority in ImagePriority.entries) {
+            val queue = waiting[priority.ordinal]
+            while (queue.isNotEmpty()) {
+                if (running >= limit(priority)) return
+                val index = if (priority == ImagePriority.Hero || heroes == 0) 0 else queue.indexOfFirst { it.heroWaived }
+                if (index < 0) return
+                val waiter = queue.removeAt(index)
+                start(priority)
                 waiter.turn.complete(Unit)
-            } else if (waiter.priority == ImagePriority.Visible) {
-                visibleBlocked = true
             }
         }
     }

@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.ListEndFooter
+import org.viptv.app.components.ListEntrance
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.LocalBottomClearance
@@ -283,7 +284,7 @@ internal fun PhoneLiveScreen(
                         horizontalScroll = horizontalScroll,
                         restore = restore,
                         anchored = anchored,
-                        animateEntrance = entrance.animate,
+                        entrance = entrance,
                         more = more,
                         busy = busy,
                         pageError = pageError,
@@ -388,7 +389,7 @@ private fun PhoneLiveGrid(
     horizontalScroll: ScrollState,
     restore: PageRestoreState,
     anchored: Int?,
-    animateEntrance: Boolean,
+    entrance: ListEntrance,
     more: (() -> Unit)?,
     busy: Boolean,
     pageError: String?,
@@ -468,7 +469,7 @@ private fun PhoneLiveGrid(
                             playing = channel.id == playingId,
                             columnWidth = columnWidth,
                             onClick = { onTap(channel, index, null) },
-                            modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, animateEntrance),
+                            modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance),
                         ) {
                             PhoneGuideRowTrack(
                                 channel = channel,

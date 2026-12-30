@@ -1,5 +1,6 @@
 package org.viptv.app.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -20,9 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import org.viptv.app.images.ImagePriority
 import org.viptv.app.images.priority
@@ -38,19 +44,25 @@ internal data class CardArt(val url: String, val poster: Boolean = false)
 
 internal val Card.showId: String get() = parent_identity?.id ?: identity.id
 
-internal fun Card.artFor(frame: PictureFrame): List<CardArt> {
-    val wide = listOfNotNull(landscape, ShowBackgrounds[showId]).map { CardArt(it) }
-    val tall = listOfNotNull(poster).map { CardArt(it, poster = true) }
-    return when (frame) {
-        PictureFrame.Wide, PictureFrame.Backdrop -> wide + tall
-        PictureFrame.Poster -> tall
-        PictureFrame.PosterThumbnail -> tall + wide
-    }.filter { it.url.isNotBlank() && !GoneArtwork.contains(it.url) }.distinctBy { it.url }
+internal fun Card.artFor(frame: PictureFrame): List<CardArt> = buildList {
+    fun addArt(url: String?, poster: Boolean = false) {
+        if (url.isNullOrBlank() || any { it.url == url } || GoneArtwork.contains(url)) return
+        add(CardArt(url, poster))
+    }
+    fun addWide() {
+        addArt(landscape)
+        addArt(ShowBackgrounds[showId])
+    }
+    when (frame) {
+        PictureFrame.Wide, PictureFrame.Backdrop -> { addWide(); addArt(poster, poster = true) }
+        PictureFrame.Poster -> addArt(poster, poster = true)
+        PictureFrame.PosterThumbnail -> { addArt(poster, poster = true); addWide() }
+    }
 }
 
 @Stable
 internal class PictureChoice(private val options: () -> List<CardArt>) {
-    private val tried = mutableSetOf<String>()
+    private var tried: Set<String> = emptySet()
     private var failures = 0
     private var reportedAttempt = -1
     private var reportedUrl: String? = null
@@ -94,9 +106,8 @@ internal class PictureChoice(private val options: () -> List<CardArt>) {
 @Composable
 internal fun rememberPictureChoice(card: Card?, frame: PictureFrame = PictureFrame.Wide): PictureChoice {
     val choice = remember(card?.landscape, card?.poster, card?.showId, frame) { PictureChoice { card?.artFor(frame).orEmpty() } }
-    LaunchedEffect(choice, choice.retry) {
-        val failures = choice.retry
-        if (failures == 0) return@LaunchedEffect
+    val failures = choice.retry
+    if (failures > 0) LaunchedEffect(choice, failures) {
         delay(ART_RETRY_MILLIS * failures)
         choice.again()
     }
@@ -119,14 +130,57 @@ internal fun CardPicture(
         choice.art?.let { art ->
             key(choice.attempt) {
                 val framed = art.poster && frame == PictureFrame.Wide
-                val model = if (slotWidth <= 0 || slotHeight <= 0) art.url
-                    else sizedArtwork(art.url, if (framed) slotHeight * 2 / 3 else slotWidth, slotHeight) ?: art.url
-                if (framed) PosterInLandscape(model, contentDescription, choice::ready) { choice.fail(art.url, it) }
-                else AsyncImage(model, contentDescription, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha,
-                    onSuccess = { choice.ready() }, onError = { choice.fail(art.url, it.result.throwable) })
+                if (!framed && slotWidth > 0 && slotHeight > 0 && LocalCardOverflow.current) {
+                    TouchCardImage(art.url, slotWidth, slotHeight, contentDescription, alpha, choice)
+                } else {
+                    val model = remember(art.url, framed, slotWidth, slotHeight) {
+                        if (slotWidth <= 0 || slotHeight <= 0) art.url
+                        else sizedArtwork(art.url, if (framed) slotHeight * 2 / 3 else slotWidth, slotHeight) ?: art.url
+                    }
+                    if (framed) PosterInLandscape(model, contentDescription, choice::ready) { choice.fail(art.url, it) }
+                    else AsyncImage(cardModel(model), contentDescription, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha,
+                        onSuccess = { choice.ready() }, onError = { choice.fail(art.url, it.result.throwable) })
+                }
             }
         }
         if (choice.missing) plate()
+    }
+}
+
+// Share the limit across shelves. A single row can otherwise enqueue
+// several hardware bitmap uploads alongside the first hero frame.
+private val cardDecoders by lazy { Dispatchers.Default.limitedParallelism(2) }
+
+// TV cards use the measured constraints for sizing. Keep their original
+// URLs and cache keys while bounding concurrent uploads on a new grid row.
+@Composable
+private fun cardModel(url: String): Any {
+    if (!LocalTvFocusAnchoring.current) return url
+    val context = LocalPlatformContext.current
+    return remember(context, url) {
+        ImageRequest.Builder(context).data(url).decoderCoroutineContext(cardDecoders).build()
+    }
+}
+
+// On a reverse swipe, reuse the exact decoded tile from Coil's existing
+// bounded cache. A hit needs neither URL rewriting nor an image coroutine.
+@Composable
+private fun TouchCardImage(url: String, width: Int, height: Int, description: String?, alpha: Float, choice: PictureChoice) {
+    val context = LocalPlatformContext.current
+    val loader = SingletonImageLoader.get(context)
+    val key = remember(url, width, height) { MemoryCache.Key("viptv-card:${width}x$height:$url") }
+    val cached = remember(context, loader, key) { loader.memoryCache?.get(key)?.image?.asPainter(context) }
+    if (cached != null) {
+        if (choice.missing) SideEffect { choice.ready() }
+        Image(cached, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha)
+    } else {
+        val request = remember(context, key) {
+            ImageRequest.Builder(context).data(sizedArtwork(url, width, height) ?: url)
+                .size(width, height).memoryCacheKey(key)
+                .decoderCoroutineContext(cardDecoders).build()
+        }
+        AsyncImage(request, description, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = alpha,
+            onSuccess = { choice.ready() }, onError = { choice.fail(url, it.result.throwable) })
     }
 }
 
@@ -140,7 +194,7 @@ private fun PosterInLandscape(poster: String, contentDescription: String?, ready
         }
         AsyncImage(softFill, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         Box(Modifier.matchParentSize().background(SoftFillScrim))
-        AsyncImage(poster, contentDescription, Modifier.fillMaxHeight().aspectRatio(2f / 3).align(Alignment.Center),
+        AsyncImage(cardModel(poster), contentDescription, Modifier.fillMaxHeight().aspectRatio(2f / 3).align(Alignment.Center),
             contentScale = ContentScale.Crop, onSuccess = { ready() }, onError = { fail(it.result.throwable) })
     }
 }

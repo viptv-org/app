@@ -23,7 +23,6 @@ import org.viptv.app.components.PageStateLayout
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.ListPageState
-import org.viptv.app.components.claim
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.TvPageSideInset
@@ -68,22 +67,23 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     val label = catalog?.catalogTitle(peers)
     val source = catalog?.catalogSource(peers)
     val restore = rememberPageRestore("browse")
-    val anchored = restore.landing(selected.size) { cardLookupKey(selected[it]) }
     val chromeFocus = remember { FocusRequester() }
     val gridFocus = remember { FocusRequester() }
     val noticeFocus = remember { FocusRequester() }
     val stateFocus = remember { FocusRequester() }
     val grid = rememberPageGridState()
+    val collection = rememberCatalogGrid(screen, selected, grid, restore)
     val standIn = rememberTvStandIn(pageState, placeholder = gridFocus, failure = stateFocus) {
         if (selected.isNotEmpty()) {
             restore.forget()
             grid.scrollToItem(0)
-            restore.focus.claim()
+            collection.claimFocus()
         }
     }
-    val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else gridFocus)
-    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
-    AutomaticPage(selected.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+    val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else collection.entry(gridFocus))
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav || standIn.movedAway,
+        requestFocus = collection::requestFocus, target = collection::landing)
+    AutomaticPage(selected.size, busy, more) { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) - collection.extra }
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage, restore) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         CompositionLocalProvider(LocalTvScale provides scale) {
@@ -96,11 +96,11 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                             down = when {
                                 pageState == ListPageState.Failed || pageState == ListPageState.Empty -> stateFocus
                                 selected.isNotEmpty() && failures.isNotEmpty() && !busy -> noticeFocus
-                                else -> gridFocus
+                                else -> collection.entry(gridFocus)
                             })
                     }
                 } else if (pageState == ListPageState.Loading) FilterBarSkeleton()
-                Spacer(Modifier.height(64.dp * scale))
+                Spacer(Modifier.height((if (collection.hasCollectionSlot) 36 else 64).dp * scale))
                 if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) {
                     val catalogState = if (pageState == ListPageState.Failed) catalogFailureState(label, error, otherCatalog = false)
                         else catalogEmptyState(label, source, catalogNoun(query.type), applied, otherCatalog = false)
@@ -130,21 +130,24 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                         }
 
                         LazyVerticalGrid(GridCells.Fixed(7), Modifier.width(1720.dp * scale).weight(1f), state = grid,
-                            entry = gridFocus,
+                            entry = gridFocus, cardIndices = collection.cardIndices, gridFocus = collection.gridFocus,
                             horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
                             verticalArrangement = Arrangement.spacedBy(36.dp * scale),
                             contentPadding = PaddingValues(bottom = 96.dp * scale)) {
-                            itemsIndexed(selected, key = { _, card -> cardLookupKey(card) }) { index, card ->
-                                val key = cardLookupKey(card)
+                            collection.header(this, selected, open,
+                                above = if (failures.isNotEmpty() && !busy) noticeFocus else chromeFocus.takeIf { controls != null },
+                                modifier = if (controls == null) tabPage.topControls() else Modifier, heading = label)
+                            itemsIndexed(selected, key = { index, _ -> collection.keys[index] }) { index, card ->
+                                val key = collection.keys[index]
                                 TvCatalogCard(card, scale, true,
                                     Modifier.tvGridItem(index)
-                                        .then(if (index == 0 && controls == null) tabPage.topControls() else Modifier)
-                                        .pageAnchor(restore, key, index, target = anchored == index)
+                                        .then(if (index == 0 && controls == null && collection.extra == 0) tabPage.topControls() else Modifier)
+                                        .then(collection.card(index))
                                         .focusProperties {
                                             if (index < 7) up = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else chromeFocus
                                             if (index % 7 == 6) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }
                                         },
-                                    {}, { restore.mark(key, index); open(it) })
+                                    {}, { restore.mark(key, index); open(it) }, onUp = collection.returnToCollection(index, 7))
                             }
                             if (selected.isNotEmpty() && !busy && pageError != null) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                                 ListEndFooter(failed = true, retry = more ?: retry, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)

@@ -93,6 +93,39 @@ class ImageFetchGateTest {
         assertTrue(started)
     }
 
+    @Test fun scrollingAwayTheLastVisibleRequestUnblocksAWaitingPrefetch() = runTest {
+        val gate = ImageFetchGate(slots = 3, heroReserve = 1)
+        val hero = launch { gate.withSlot(ImagePriority.Hero) { awaitCancellation() } }
+        var prefetched = false
+        launch { gate.withSlot(ImagePriority.Prefetch) { prefetched = true } }
+        advanceTimeBy(200)
+        val visible = launch { gate.withSlot(ImagePriority.Visible) { awaitCancellation() } }
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(false, prefetched)
+        visible.cancel()
+        runCurrent()
+        assertTrue(prefetched)
+        hero.cancel()
+    }
+
+    @Test fun eachVisibleCardKeepsItsOwnHeadStartAndPrecedesPrefetch() = runTest {
+        val gate = ImageFetchGate(slots = 3, heroReserve = 1)
+        val started = mutableListOf<String>()
+        val hero = launch { gate.withSlot(ImagePriority.Hero) { awaitCancellation() } }
+        launch { gate.withSlot(ImagePriority.Prefetch) { started += "prefetch" } }
+        launch { gate.withSlot(ImagePriority.Visible) { started += "first" } }
+        advanceTimeBy(100)
+        launch { gate.withSlot(ImagePriority.Visible) { started += "second" } }
+        advanceTimeBy(300)
+        runCurrent()
+        assertEquals(listOf("first"), started)
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals(listOf("first", "second", "prefetch"), started)
+        hero.cancel()
+    }
+
     @Test fun scrolledAwayCardsLeaveTheQueueAndFreeTheirSlots() = runTest {
         val gate = ImageFetchGate(slots = 2, heroReserve = 0)
         val departed = List(2) { launch { gate.withSlot(ImagePriority.Visible) { awaitCancellation() } } }

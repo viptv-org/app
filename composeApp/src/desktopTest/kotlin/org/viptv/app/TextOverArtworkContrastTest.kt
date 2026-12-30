@@ -85,13 +85,14 @@ class TextOverArtworkContrastTest {
         landscape = WhiteArtwork, poster = null, badges = listOf("1080p")), number = "101", category = "News", programs = listOf(program))
 
     private class Surface(val name: String, val width: Int, val height: Int, val television: Boolean,
-        val content: @Composable () -> Unit, val copy: List<String>, val hero: List<String>, val fontScale: Float = 1f)
+        val content: @Composable () -> Unit, val copy: List<String>, val hero: List<String>, val fontScale: Float = 1f,
+        val shadedHero: Boolean = false)
 
     private fun surfaces(): List<Surface> = listOf(
         Surface("TV Home", 1920, 1080, television = true,
             content = { HomeScreen(tvHome, television = true, open = {}, retry = {}, navigate = {}, profile = PreviewData.profile) },
             copy = listOf("Home", "Movies", "My List", "The End of Oak Street") + metadata + description,
-            hero = metadata + description),
+            hero = metadata + description, shadedHero = true),
         Surface("phone Home", 393, 852, television = false,
             content = { HomeScreen(home, television = false, open = {}, retry = {}) },
             copy = listOf("The End of Oak Street") + metadata, hero = metadata),
@@ -106,7 +107,7 @@ class TextOverArtworkContrastTest {
             copy = listOf("The End of Oak Street") + metadata, hero = listOf("The End of Oak Street")),
         Surface("desktop Home", 1440, 900, television = false,
             content = { HomeScreen(home, television = false, desktopChrome = true, open = {}, retry = {}) },
-            copy = listOf("The End of Oak Street") + metadata + description, hero = metadata + description),
+            copy = listOf("The End of Oak Street") + metadata + description, hero = metadata + description, shadedHero = true),
         Surface("TV Details", 1920, 1080, television = true,
             content = { TvDetailsScreen(series, busy = false, error = null, sources = {}, extras = PreviewTvDetails.seriesExtras) },
             copy = listOf("The End of Oak Street", starring) + metadata + description,
@@ -152,7 +153,7 @@ class TextOverArtworkContrastTest {
                 // Reading before the entry fades and focus fills finish samples the blend, not the ink.
                 shot.frames(SettleFrames)
                 val overArtwork = shot.copyOverArtwork()
-                val drawn = shot.textNodes().joinToString("\n") { it.config.getOrNull(SemanticsProperties.Text)!!.joinToString(" ") { text -> text.text } }
+                val drawn = shot.textNodes().joinToString("\n") { it.config.getOrNull(SemanticsProperties.Text)!!.joinToString(" ") { text -> text.text } }.replace('\u00a0', ' ')
                 surface.copy.filterNot(drawn::contains).forEach { missing += "${surface.name} does not draw \"$it\"" }
                 val overArtworkCopy = overArtwork.joinToString("\n") { it.text }
                 (surface.hero.filterNot(overArtworkCopy::contains)).forEach { missing += "${surface.name} does not keep \"$it\" over its artwork" }
@@ -188,7 +189,14 @@ class TextOverArtworkContrastTest {
 
         fun copyOverArtwork(): List<Measurement> {
             val pixels = render()
-            val overArtwork = textNodes().mapNotNull { measure(it, pixels) }.filter { isArtwork(it.background) }
+            // The left of the hero is opaque. Probe the exposed photo separately from the ink on its dark side.
+            if (surface.shadedHero) {
+                val whitePatch = (6..8).all { x -> luminance(pixels.getColor(pixels.width * x / 10, pixels.height / 4)) > .3 }
+                assertTrue(whitePatch, "${surface.name} shows the white test artwork beside its copy")
+            }
+            val overArtwork = textNodes().mapNotNull { measure(it, pixels) }.filter { line ->
+                isArtwork(line.background) || (surface.shadedHero && surface.hero.any(line.text::contains))
+            }
             if (System.getenv("VIPTV_CONTRAST_TRACE") == "1") overArtwork.sortedBy { it.text }.forEach { line ->
                 println("  ${surface.name} \"${line.text.take(48)}\" ${"%.2f".format(line.contrast)}:1 " +
                     "ink=${"#%06X".format(line.ink and 0xFFFFFF)} bg=${"#%06X".format(line.background and 0xFFFFFF)}")
@@ -204,7 +212,7 @@ class TextOverArtworkContrastTest {
         private fun allNodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
 
         private fun measure(node: SemanticsNode, pixels: Bitmap): Measurement? {
-            val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.trim().orEmpty()
+            val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.trim().orEmpty().replace('\u00a0', ' ')
             if (text.isEmpty()) return null
             val box = node.boundsInRoot.intersect(Rect(0f, 0f, pixels.width.toFloat(), pixels.height.toFloat()))
             if (box.width < 2f || box.height < 2f) return null

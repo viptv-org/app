@@ -21,7 +21,7 @@ internal const val PENDING_PLAYBACK_LABEL = "Starting playback"
 val LocalPendingAction = compositionLocalOf<String?> { null }
 
 @Composable
-internal fun Card.isPlayPending(): Boolean = LocalPendingAction.current == cardLookupKey(this)
+internal fun Card.isPlayPending(): Boolean = LocalPendingAction.current?.let { it == cardLookupKey(this) } == true
 
 @Composable
 internal fun SourceCandidate.isPlayPending(): Boolean = LocalPendingAction.current == id

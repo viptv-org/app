@@ -79,19 +79,21 @@ internal fun Modifier.pageAnchor(restore: PageRestoreState, key: String, index: 
         }
 
 @Composable
-internal fun PageRestore(grid: LazyGridState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
-    RestorePage(grid, { grid.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, grid::shows, grid::landOnItem)
+internal fun PageRestore(grid: LazyGridState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false,
+    requestFocus: () -> Boolean = restore.focus::requestPlacedFocus, target: () -> Int?) {
+    RestorePage(grid, { grid.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, grid::shows, grid::landOnItem, requestFocus)
 }
 
 @Composable
 internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
-    RestorePage(list, { list.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, list::shows, list::landOnItem)
+    RestorePage(list, { list.layoutInfo.totalItemsCount }, restore, claimOnEntry, stayOnNav, target, list::shows, list::landOnItem, restore.focus::requestPlacedFocus)
 }
 
 // Runs once per visit: the page leaves composition on the way to Details.
 @Composable
 private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore: PageRestoreState, claimOnEntry: Boolean, stayOnNav: Boolean,
-    target: () -> Int?, shows: (Int) -> Boolean, land: (Int) -> Unit) {
+    target: () -> Int?, shows: (Int) -> Boolean, land: (Int) -> Unit, requestFocus: () -> Boolean) {
+    val request = rememberUpdatedState(requestFocus)
     val latest = rememberUpdatedState(target)
     val stays = rememberUpdatedState(stayOnNav)
     val input = LocalInputModeManager.current
@@ -133,7 +135,7 @@ private fun RestorePage(scroller: ScrollableState, itemCount: () -> Int, restore
             val start = withFrameNanos { it }
             var claimed = false
             while (!claimed && withFrameNanos { it } - start < RESTORE_CLAIM_MILLIS * 1_000_000L) {
-                claimed = runCatching { restore.focus.requestFocus() }.getOrDefault(false)
+                claimed = request.value()
             }
             restored.complete(claimed)
         } finally {

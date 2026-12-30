@@ -92,6 +92,17 @@ class PublicArtworkTest {
             .parameters.getAll("blur"))
     }
 
+    @Test fun resizingKeepsTheSameArtworkCacheAddressIncludingParameterOrder() {
+        val source = "https://image.tmdb.org/t/p/original/a.jpg"
+        val base = "https://wsrv.nl/?url=${source.encodeURLParameter()}"
+        assertEquals("$base&w=341&h=512&fit=cover&we=1&output=webp&q=82", sizedArtwork(source, 341, 512))
+        val server = "$base&q=90&h=300&blur=4&dpr=2&bg=%23ab7890&w=200&fit=contain"
+        assertEquals("$base&q=90&h=512&blur=4&bg=%23ab7890&w=341&fit=contain&we=1&output=webp",
+            sizedArtwork(server, 341, 512))
+        assertEquals("$base&q=90&h=512&bg=%23ab7890&w=341&fit=contain&we=1&output=webp&blur=12",
+            blurredArtwork(server, 341, 512, 12))
+    }
+
     @Test fun unencodedSourceQueryStringsStayWithTheSource() {
         val inner = "https://art.example/a.jpg?k=1&j=2"
         val sized = Url(assertNotNull(sizedArtwork("https://wsrv.nl/?url=$inner&blur=4&q=90", 341, 512)))

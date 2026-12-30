@@ -39,7 +39,6 @@ import org.viptv.app.components.getsFocusBack
 import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.onFocusLook
 import org.viptv.app.components.pointerClickable
-import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.player.*
 import org.viptv.app.theme.Palette
 
@@ -216,9 +215,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                         fontSize = 13.sp, lineHeight = 16.sp, color = if (failed) Palette.danger else Palette.secondary,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"))
                 }
-                val closeShape = minTarget / 2
-                val closeLook = if (tv) Modifier.onFocusLook { closeFocused = it }
-                    .tvFocusOutline(closeFocused, closeShape, scale) else Modifier
+                val closeLook = if (tv) Modifier.onFocusLook { closeFocused = it } else Modifier
                 AccessibleIconButton(Lucide.X, "Close ${syncTitle(kind).lowercase()}", latestClose,
                     modifier = nav(Modifier.size(minTarget), SyncAction.Close).then(closeLook),
                     iconSize = (if (tv) 26 else 18).dp * scale,
@@ -279,8 +276,8 @@ private fun SyncButton(label: String, minimum: androidx.compose.ui.unit.Dp, text
             try { tryAwaitRelease() } finally { latestStop?.invoke() }
         }) }
     val ink = if (tv && focused) Palette.background else if (enabled) Palette.text else Palette.tertiary
-    Row(modifier.heightIn(min = minimum).onFocusLook { focused = it }.then(
-        if (tv) Modifier.tvFocusOutline(focused, 12.dp * scale, scale) else Modifier.insetFocusOutline(focused, 12.dp * scale, width = 2.dp))
+    Row(modifier.heightIn(min = minimum).onFocusLook { focused = it }
+        .insetFocusOutline(focused && !tv, 12.dp * scale, width = 2.dp)
         .clip(shape).background(if (tv && focused) Palette.text else Palette.raised).then(pointer)
         .padding(horizontal = 8.dp * scale, vertical = 4.dp * scale), horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically) {

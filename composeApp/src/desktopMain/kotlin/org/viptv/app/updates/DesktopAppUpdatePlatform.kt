@@ -9,7 +9,22 @@ import org.viptv.app.refreshLegacyLinuxDesktopEntry
 
 internal data class DesktopBuild(val versionCode: Long, val versionName: String, val feedOverride: String?, val feedFallback: String? = null) {
     companion object {
+        val native by lazy {
+            if (System.getProperty("org.graalvm.nativeimage.imagecode") != "runtime") null
+            else fromNativeImage(checkNotNull(DesktopBuild::class.java.getResourceAsStream("/VIPTV.cfg")).bufferedReader().use { it.readText() })
+        }
+
+        fun fromNativeImage(config: String): DesktopBuild {
+            val options = config.lineSequence().filter { it.startsWith("java-options=-D") }.associate {
+                val option = it.removePrefix("java-options=-D")
+                option.substringBefore('=') to option.substringAfter('=')
+            }
+            return DesktopBuild(options.getValue("viptv.version.code").toLong(), options.getValue("viptv.version.name"),
+                options["viptv.update.feed"], options["viptv.update.fallback"])
+        }
+
         fun current(): DesktopBuild? {
+            native?.let { return it }
             val code = System.getProperty("viptv.version.code")?.toLongOrNull() ?: return null
             return DesktopBuild(code, desktopBuildVersionName() ?: code.toString(),
                 System.getProperty("viptv.update.feed"), System.getProperty("viptv.update.fallback"))
@@ -108,7 +123,7 @@ internal fun desktopUpdates(
     host: DesktopUpdateHost,
     feeds: (BuildFeeds) -> UpdateFeeds?,
     build: DesktopBuild? = DesktopBuild.current(),
-    appPath: String? = System.getProperty("jpackage.app-path"),
+    appPath: String? = desktopLauncher(),
 ): DesktopUpdates? {
     build ?: return null
     val install = detectDesktopInstall(desktopOs(), desktopArch(), appPath) ?: return null

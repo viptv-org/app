@@ -29,7 +29,10 @@ internal fun ComponentActivity.configurePlayerWindow(active: Boolean, television
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
     } else bars.show(WindowInsetsCompat.Type.systemBars())
-    if (television) return
+    if (television) {
+        preferNavigationRefresh(active)
+        return
+    }
     requestedOrientation = if (active) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     val fullWindow = active || behindBars
@@ -42,6 +45,25 @@ internal fun ComponentActivity.configurePlayerWindow(active: Boolean, television
         if (window.attributes.layoutInDisplayCutoutMode != mode) {
             window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = mode }
         }
+    }
+}
+
+// Ask for the fastest mode at the current resolution. During playback the
+// video surface and the player's frame-rate matcher own the display request.
+private fun ComponentActivity.preferNavigationRefresh(playing: Boolean) {
+    val rate = if (playing) 0f else {
+        val display = window.decorView.display ?: return
+        val mode = display.mode
+        display.supportedModes.asSequence()
+            .filter { it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight }
+            .map { it.refreshRate }
+            .filter { it.isFinite() && it > 0f }
+            .maxOrNull() ?: 0f
+    }
+    val attributes = window.attributes
+    if (attributes.preferredRefreshRate != rate) {
+        attributes.preferredRefreshRate = rate
+        window.attributes = attributes
     }
 }
 

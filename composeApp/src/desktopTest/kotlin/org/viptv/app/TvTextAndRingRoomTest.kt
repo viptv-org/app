@@ -69,14 +69,14 @@ internal class TvTextAndRingRoomTest {
     @Test fun aPlacedPageFitsTheScreenAtNormalText() =
         check((TvPages.setup + entry).filter { it.name in ENTRY + PLACED }, TEXT_SIZES.take(1), ::scrollRoom)
 
-    @Test fun theSeekBarsRingKeepsClearOfTheTimes() =
-        check(TvPages.catalog.filter { it.name in setOf("player", "player-scrub") }, TEXT_SIZES, ::timesUnderTheRing)
+    @Test fun theSeekBarKeepsClearOfTheTimes() =
+        check(TvPages.catalog.filter { it.name in setOf("player", "player-scrub") }, TEXT_SIZES, ::timesUnderTheBar)
 
     @Test fun everyRowOfTheProfileMenuDrawsARing() =
         check(TvPages.browsing.filter { it.name == PROFILE_MENU }, TEXT_SIZES) { missingRings(it, atLeast = 2) }
 
-    @Test fun everyButtonOfAnUpdateStepDrawsItsWholeRing() = check(TvPages.updateSteps, TEXT_SIZES + OVERFLOWING) { scene ->
-        missingRings(scene, atLeast = TvUpdateStep.entries.first { it.page == scene.name }.buttons)
+    @Test fun everyButtonOfAnUpdateStepDrawsItsWholeFocusFill() = check(TvPages.updateSteps, TEXT_SIZES + OVERFLOWING) { scene ->
+        missingRings(scene, atLeast = TvUpdateStep.entries.first { it.page == scene.name }.buttons, filled = true)
     }
 
     @Test fun everyUpdateStepIsTheOneItsNameSays() = check(TvPages.updateSteps, TEXT_SIZES.take(1)) { scene ->
@@ -175,11 +175,11 @@ internal class TvTextAndRingRoomTest {
 
         private class Ring(val label: String, val box: Rect, val sides: List<Int>, val counted: List<Int>)
 
-        private fun rings(scene: TvPageScene, skipped: (SemanticsNode) -> Boolean = { false }): List<Ring> = ringed(scene).map { it.id }.mapNotNull { id ->
+        private fun rings(scene: TvPageScene, filled: Boolean = false, skipped: (SemanticsNode) -> Boolean = { false }): List<Ring> = ringed(scene).map { it.id }.mapNotNull { id ->
             fun control() = scene.nodes().firstOrNull { it.id == id }?.takeUnless(skipped)
             if (control()?.let(scene::focus) != true) return@mapNotNull null
             val focused = control() ?: return@mapNotNull null
-            val sides = scene.pixels().use { ring(it, focused.box()) }
+            val sides = scene.pixels().use { ring(it, focused.box(), filled) }
             Ring(focused.label(), focused.box(), sides, if (underHeading(scene, focused)) sides.filterIndexed { side, _ -> side != TOP } else sides)
         }
 
@@ -196,8 +196,8 @@ internal class TvTextAndRingRoomTest {
                 listOfNotNull("no control of the open window was looked at".takeIf { windowOnTop && rings.isEmpty() && (asked == 0 || cards.size < asked) })
         }
 
-        private fun missingRings(scene: TvPageScene, atLeast: Int): List<String> {
-            val rings = rings(scene)
+        private fun missingRings(scene: TvPageScene, atLeast: Int, filled: Boolean = false): List<String> {
+            val rings = rings(scene, filled)
             return rings.filter { it.sides.min() < 2 }.map { "the ring of '${it.label}' at ${it.box} shows ${it.sides} of its four sides" } +
                 listOfNotNull("only ${rings.size} controls".takeIf { rings.size < atLeast })
         }
@@ -234,22 +234,23 @@ internal class TvTextAndRingRoomTest {
             }
         }
 
-        fun timesUnderTheRing(scene: TvPageScene): List<String> {
+        fun timesUnderTheBar(scene: TvPageScene): List<String> {
             val bar = scene.nodes().single { it.config.contains(SemanticsActions.SetProgress) }.box().inflate(RING)
             val times = scene.nodes().filter { it.isShown() && it.isText() && TIME.matches(it.label()) }
             check(times.size >= 2) { "found ${times.map { it.label() }} for the two times" }
-            return times.filter { time -> time.lines()?.overlaps(bar) == true }.map { "'${it.label()}' at ${it.lines()} runs into the ring at $bar" }
+            return times.filter { time -> time.lines()?.overlaps(bar) == true }.map { "'${it.label()}' at ${it.lines()} runs into the seek bar at $bar" }
         }
 
-        // Bright pixels outside each side, left top right bottom: a side cut by a clip loses its own.
-        private fun ring(picture: Bitmap, box: Rect): List<Int> {
+        // A white fill stops at the edge. An outline starts there.
+        private fun ring(picture: Bitmap, box: Rect, filled: Boolean): List<Int> {
             fun lit(x: Float, y: Float): Boolean {
                 val (column, row) = x.roundToInt() to y.roundToInt()
                 if (column !in 0 until picture.width || row !in 0 until picture.height) return false
                 val color = picture.getColor(column, row)
                 return minOf(color shr 16 and 0xff, color shr 8 and 0xff, color and 0xff) >= BRIGHT
             }
-            fun side(at: (Float, Int) -> Boolean) = listOf(.4f, .5f, .6f).minOf { along -> (1..RING_REACH).count { at(along, it) } }
+            val edge = if (filled) -4..-1 else 1..RING_REACH
+            fun side(at: (Float, Int) -> Boolean) = listOf(.4f, .5f, .6f).minOf { along -> edge.count { at(along, it) } }
             return listOf(
                 side { along, out -> lit(box.left - out, box.top + box.height * along) },
                 side { along, out -> lit(box.left + box.width * along, box.top - out) },

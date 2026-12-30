@@ -91,7 +91,7 @@ class TvPlayerFocusUiTest {
         override fun close() = scene.close()
     }
 
-    @Test fun theChromeAppearsWithTheTimelineFocusedAndItsRingDrawn() = ui {
+    @Test fun theSeekThumbShowsFocusWithoutOutliningTheBar() = ui {
         Player().use { player ->
             player.until("the timeline to take focus") { player.focusedLabel()?.startsWith(timeline) == true }
             player.settle()
@@ -99,7 +99,13 @@ class TvPlayerFocusUiTest {
             val pixels = player.capture("tv-player-timeline-focus")
 
             val ring = pixels.whiteAcross(bounds.left.toInt() + 24, bounds.right.toInt() - 24, bounds.top.toInt() - 3, bounds.top.toInt() + 2)
-            assertTrue(ring > 500, "the focused seek bar draws the shared white ring, saw $ring white pixels")
+            assertEquals(0, ring, "the seek bar has no outer outline")
+            val raisedThumb = pixels.whiteAcross(500, 620, bounds.center.y.toInt() - 22, bounds.center.y.toInt() - 12)
+            assertTrue(raisedThumb > 0, "the focused thumb stands above the track")
+            player.press(Key.DirectionUp)
+            player.until("the audio pill to take focus") { player.focusedLabel() == audio }
+            val resting = player.capture("tv-player-thumb-resting")
+            assertEquals(0, resting.whiteAcross(500, 620, bounds.center.y.toInt() - 22, bounds.center.y.toInt() - 12))
         }
     }
 
@@ -111,9 +117,9 @@ class TvPlayerFocusUiTest {
             player.press(Key.DirectionUp)
             player.until("the audio pill to take focus") { player.focusedLabel() == audio }
             player.settle()
-            val unfocusedRing = player.capture("tv-player-audio-focus")
+            val outline = player.capture("tv-player-audio-focus")
                 .whiteAcross(bounds.left.toInt() + 24, bounds.right.toInt() - 24, bounds.top.toInt() - 3, bounds.top.toInt() + 2)
-            assertTrue(unfocusedRing < 100, "the ring follows focus off the seek bar, saw $unfocusedRing white pixels")
+            assertEquals(0, outline, "the seek track stays clear when a pill is active")
 
             player.press(Key.DirectionDown)
             player.until("the timeline to take focus again") { player.focusedLabel()?.startsWith(timeline) == true }
@@ -137,8 +143,10 @@ class TvPlayerFocusUiTest {
             val bounds = assertNotNull(player.focused()?.boundsInRoot)
             val pixels = player.capture("tv-player-live-focus")
 
-            val ring = pixels.whiteAcross(bounds.left.toInt() - 3, bounds.left.toInt() + 2, bounds.top.toInt() + 12, bounds.bottom.toInt() - 12)
-            assertTrue(ring > 20, "the focused audio pill draws the shared white ring, saw $ring white pixels")
+            val x = bounds.center.x.toInt()
+            val y = bounds.top.toInt()
+            assertEquals(0, pixels.whiteAcross(x - 20, x + 20, y - 5, y - 1), "no second outline outside the pill")
+            assertTrue(pixels.light(x, y + 6), "the focused audio pill has a light fill")
         }
     }
 }
@@ -151,6 +159,8 @@ private fun label(node: SemanticsNode): String =
         .ifBlank { node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty() }
 
 private class Pixels(private val bitmap: Bitmap) {
+    fun light(x: Int, y: Int) = (bitmap.getColor(x, y) and 0xFF) > 200
+
     fun whiteAcross(left: Int, right: Int, top: Int, bottom: Int): Int {
         var white = 0
         for (y in top.coerceAtLeast(0)..bottom.coerceAtMost(bitmap.height - 1)) {

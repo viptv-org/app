@@ -37,7 +37,7 @@ internal actual fun TvVoiceSearchAction(scale: Float, onRecognized: (String) -> 
         tvVoiceRecognitionText(result.resultCode == android.app.Activity.RESULT_OK, candidates)?.let(onRecognized)
     }
     if (available) {
-        TvAction(Modifier.size(72.dp * scale), scale, round = true, ring = false,
+        TvAction(Modifier.size(72.dp * scale), scale, round = true,
             activate = { runCatching { launcher.launch(voiceSearchIntent()) } }) {
             Icon(Lucide.Mic, "Search by voice", Modifier.size(30.dp * scale), it)
         }

@@ -47,8 +47,10 @@ class HomeRowRefreshAnchorTest {
             shown.value = home("continue", "Continue Watching",
                 listOf(card("new", "Started on the TV"), card("old", "Watched yesterday")), 7)
             frames(scene, 40)
-            assertNear(16f, card(nodes(scene), "Started on the TV")!!.positionInRoot.x, "the new first card lands on the gutter")
-            assertNear(268f, card(nodes(scene), "Watched yesterday")!!.positionInRoot.x, "the card it pushed right follows it")
+            val first = assertNotNull(card(nodes(scene), "Started on the TV"))
+            val next = assertNotNull(card(nodes(scene), "Watched yesterday"))
+            assertNear(16f, first.positionInRoot.x, "the new first card lands on the gutter")
+            assertNear(first.positionInRoot.x + first.size.width + 11f, next.positionInRoot.x, "the previous card follows with one progress-card gap")
         } finally { scene.close() }
     }
 

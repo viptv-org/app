@@ -32,7 +32,7 @@ class TvFocusRingShapeTest {
 
     private fun luminance(argb: Int) = ((argb shr 16 and 0xFF) + (argb shr 8 and 0xFF) + (argb and 0xFF)) / 3
 
-    @Test fun tvFilterChipRingWrapsThePillAndIsNotClipped() = onEdt {
+    @Test fun tvFilterChipFocusFillsThePillAndStopsAtItsEdge() = onEdt {
         val scale = .5f
         val scene = uiScene(800, 300, Density(2f)) { ViptvTheme(true) {
             Column(Modifier.fillMaxSize().background(Palette.background).padding(start = 40.dp, top = 40.dp)) {
@@ -56,11 +56,9 @@ class TvFocusRingShapeTest {
             val pill = chip.boundsInRoot
             val left = pill.left.toInt(); val top = pill.top.toInt(); val middle = pill.center.y.toInt()
             assertEquals(80, left, "the ring room must not move the first chip")
-            val ring = (4 * scale * 2).toInt()
-            assertTrue(luminance(bitmap.getColor(left - ring / 2, middle)) > 200, "ring left of the first chip is clipped")
-            assertTrue(luminance(bitmap.getColor(left - ring - 3, middle)) < 40, "ring reaches too far out")
-            // The chip is a capsule; a ring with tighter corners paints its top-left box corner.
-            assertTrue(luminance(bitmap.getColor(left + 2, top + 2)) < 40, "ring corners do not follow the pill")
+            assertTrue(luminance(bitmap.getColor(left + 2, middle)) > 200, "the chip is filled up to its edge")
+            assertTrue(luminance(bitmap.getColor(left - 2, middle)) < 40, "focus extends outside the pill")
+            assertTrue(luminance(bitmap.getColor(left + 2, top + 2)) < 40, "focus must follow the pill corners")
         } finally { scene.close() }
     }
 }

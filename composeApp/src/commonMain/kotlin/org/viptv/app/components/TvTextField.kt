@@ -148,8 +148,8 @@ internal fun TvTextField(
                     .graphicsLayer { alpha = tvControlAlpha(enabled, focused) }
                     .clip(shape)
                     .background(Color.White.copy(alpha = .07f), shape)
-                    .border((if (focused || invalid) 2 else 1).dp * scale,
-                        when { invalid -> Palette.danger; focused -> Palette.text; else -> Color.White.copy(alpha = .14f) }, shape)
+                    .border((if (invalid) 2 else 1).dp * scale,
+                        when { invalid -> Palette.danger; focused -> Color.Transparent; else -> Color.White.copy(alpha = .14f) }, shape)
                     .padding(horizontal = (28 * scale).dp, vertical = (10 * scale).dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((16 * scale).dp)) {

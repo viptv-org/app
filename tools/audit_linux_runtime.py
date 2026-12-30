@@ -105,7 +105,9 @@ def audit(image: Path) -> dict:
         for jar in image.rglob("*.jar"):
             with zipfile.ZipFile(jar) as archive:
                 for name in archive.namelist():
-                    if ".so" in Path(name).name and any(part in name for part in ("linux-x64/", "linux-x86-64/")):
+                    if name == "libskiko-linux-x64.so" or (
+                        ".so" in Path(name).name and any(part in name for part in ("linux-x64/", "linux-x86-64/"))
+                    ):
                         path = Path(temporary) / str(len(files))
                         path.write_bytes(archive.read(name))
                         files.append((str(jar.relative_to(image)) + "!" + name, path))

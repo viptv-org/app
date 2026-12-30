@@ -18,7 +18,6 @@ class TvCardNameScanTest {
     )
 
     private val logoBranchAllowed = mapOf(
-        "features/home/TvBillboardSelection.kt" to "asks for an enriched summary card when the logo or synopsis is missing",
         "features/search/TvSearchChannel.kt" to "the channel tile draws its logo or its name, and the caption under it is always drawn",
     )
 

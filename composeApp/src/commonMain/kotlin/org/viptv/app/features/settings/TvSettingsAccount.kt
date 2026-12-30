@@ -78,7 +78,7 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
         if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             fontSize = (24 * scale).sp, lineHeight = (34 * scale).sp, color = Palette.danger)
         if (!local && retry != null && (missing || error != null || retrying)) TvReplacedByAnswer(onReplaced, 8.dp * scale) {
-            TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale, ring = false,
+            TvAction(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).focusProperties { left = sidebar }, scale,
                 requester = if (retryFirst) initial else null, enabled = !busy || retrying, keepFocus = true,
                 activate = { if (!busy) { asked = true; retry() } }) {
                 Text(if (busy) "Loading account…" else "Retry account",

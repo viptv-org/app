@@ -140,7 +140,7 @@ internal fun TvXtreamConnections(connections: List<XtreamConnection>?, defaultLi
                         SideEffect { focus.bind(TvXtreamFocusKey.Add, addRequester) }
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale)
                             .focusProperties { left = sidebar; down = FocusRequester.Cancel; if (list.isEmpty()) up = FocusRequester.Cancel }
-                            .focusRequester(addRequester), scale, ring = false,
+                            .focusRequester(addRequester), scale,
                             enabled = !busy, keepFocus = true,
                             onFocusedChanged = { focus.track(TvXtreamFocusKey.Add, it) },
                             activate = { creating = true }, arrangement = Arrangement.Start,
@@ -161,7 +161,7 @@ internal fun TvXtreamConnections(connections: List<XtreamConnection>?, defaultLi
 private fun TvXtreamRow(connection: XtreamConnection, defaultLive: Boolean, scale: Float, sidebar: FocusRequester,
     requester: FocusRequester?, onFocusedChanged: (Boolean) -> Unit = {}, activate: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale), scale, requester = requester, left = sidebar, ring = false,
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale), scale, requester = requester, left = sidebar,
         background = Color(0xFF191919), arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
         onFocusedChanged = { focused = it; onFocusedChanged(it) }, activate = activate) { tint ->
         Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)

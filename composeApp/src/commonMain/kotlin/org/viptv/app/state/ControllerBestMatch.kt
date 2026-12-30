@@ -186,7 +186,7 @@ internal fun ApplicationController.armStartDeadline(input: org.viptv.app.player.
     if ((mutable.value.bestMatch == null && !liveDirect) || input.viewing.shown || source.delivery == "torrent") return
     startDeadlineJob = scope.launch {
         delay(if (liveDirect) liveDirectStartMillis else startDeadlineMillis)
-        if (mutable.value.playback === input && !firstFrameSeen && (liveDirect || !startHeldByDevice())) startFailed(PlaybackFailureOrigin.StartTimeout, input)
+        if (mutable.value.playback === input && !firstFrameSeen && (liveDirect && playbackPlatform == ClientPlatform.Web || !startHeldByDevice())) startFailed(PlaybackFailureOrigin.StartTimeout, input)
     }
 }
 

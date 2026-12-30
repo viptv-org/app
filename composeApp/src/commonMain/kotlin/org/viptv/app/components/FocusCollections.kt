@@ -5,12 +5,12 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.LazyRow as FoundationLazyRow
 import androidx.compose.foundation.lazy.LazyColumn as FoundationLazyColumn
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid as FoundationLazyVerticalGrid
@@ -37,6 +37,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+@Composable
+internal expect fun rememberCollectionFling(): FlingBehavior
 
 @Composable
 private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom: Boolean): Modifier {
@@ -130,7 +133,7 @@ internal fun FocusLazyRow(
     reverseLayout: Boolean = false,
     horizontalArrangement: Arrangement.Horizontal = if (reverseLayout) Arrangement.End else Arrangement.Start,
     verticalAlignment: Alignment.Vertical = Alignment.Top,
-    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    flingBehavior: FlingBehavior = rememberCollectionFling(),
     userScrollEnabled: Boolean = true,
     wheelScrollsRow: Boolean = !LocalVerticalPage.current,
     tvScale: Float = LocalTvScale.current,
@@ -187,7 +190,7 @@ internal fun FocusLazyColumn(
     reverseLayout: Boolean = false,
     verticalArrangement: Arrangement.Vertical = if (reverseLayout) Arrangement.Bottom else Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    flingBehavior: FlingBehavior = rememberCollectionFling(),
     userScrollEnabled: Boolean = true,
     sections: TvSectionScroll? = null,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
@@ -223,15 +226,19 @@ internal fun FocusLazyVerticalGrid(
     reverseLayout: Boolean = false,
     verticalArrangement: Arrangement.Vertical = if (reverseLayout) Arrangement.Bottom else Arrangement.Top,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
-    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    flingBehavior: FlingBehavior = rememberCollectionFling(),
     userScrollEnabled: Boolean = true,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
     entry: FocusRequester? = null,
+    cardIndices: IntRange? = null,
+    gridFocus: TvGridFocus? = null,
+    posterGrid: Boolean = false,
     tvScale: Float = LocalTvScale.current,
     content: LazyGridScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val focus = if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
+    val focus = gridFocus ?: if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
+    if (focus != null) androidx.compose.runtime.SideEffect { focus.cardIndices = cardIndices }
     val entered = if (entry == null) modifier
         else modifier.focusRequester(entry).focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) focus?.enter() } }.focusGroup()
     val room = ringRoom(tvScale)
@@ -244,8 +251,19 @@ internal fun FocusLazyVerticalGrid(
             val anchored = entered.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
+            // A fixed distance keeps about one poster row ready for a quick reversal.
+            val window = when {
+                posterGrid && LocalCardOverflow.current -> remember { LazyLayoutCacheWindow(220.dp, 180.dp) }
+                // The first movement must not be responsible for composing
+                // a whole line of seven cards on the display thread.
+                gridFocus != null && cardIndices != null -> remember(tvScale) {
+                    LazyLayoutCacheWindow(540.dp * tvScale, 460.dp * tvScale)
+                }
+                else -> LazyGridDefaults.cacheWindow(state)
+            }
             FoundationLazyVerticalGrid(columns, anchored,
-                state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
+                state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled,
+                cacheWindow = window, content = content)
         }
     }
 }

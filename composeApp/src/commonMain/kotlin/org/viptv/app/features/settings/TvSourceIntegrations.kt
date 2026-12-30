@@ -123,7 +123,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                     var focused by remember { mutableStateOf(false) }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 110.dp * scale), scale, requester = requester,
-                            left = sidebar, ring = false, background = Palette.surface,
+                            left = sidebar, background = Palette.surface,
                             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
                             enabled = !busy, keepFocus = true,
                             onFocusedChanged = { focused = it; focus.track(TvXtreamFocusKey.Row(connection.id), it) },
@@ -159,7 +159,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                 if (xtreamCanManage) {
                     val addRequester = if (list.isEmpty() && !state.retryable && state != SourceListState.Loading) first else addFocus
                     SideEffect { focus.bind(TvXtreamFocusKey.Add, addRequester) }
-                    TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale).focusRequester(addRequester), scale, ring = false,
+                    TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale).focusRequester(addRequester), scale,
                         enabled = !busy, keepFocus = true,
                         onFocusedChanged = { onAdd = it && list.isEmpty(); focus.track(TvXtreamFocusKey.Add, it) },
                         arrangement = Arrangement.Start,
@@ -171,7 +171,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, loaded: B
                 }
                 }
                 if (xtreamCanManage && onOpenLiveOrganize != null) TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale), scale,
-                    left = sidebar, ring = false, background = Palette.surface, enabled = !busy,
+                    left = sidebar, background = Palette.surface, enabled = !busy,
                     arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
                     activate = onOpenLiveOrganize) { tint ->
                     Box(Modifier.size(54.dp * scale).background(tint.copy(alpha = .1f), RoundedCornerShape(12.dp * scale)),
