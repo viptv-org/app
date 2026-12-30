@@ -45,6 +45,7 @@ internal fun xtreamFailureMessage(code: String): String? = when (code) {
     "provider_rate_limited" -> "The provider is limiting requests. Wait and try again."
     "provider_timeout" -> "The provider took too long to respond. Try again."
     "provider_connection_limit" -> "The provider's connection limit is reached. Close a stream and try again."
+    "provider_dns_unavailable" -> "Your server could not resolve the provider hostname. Check the spelling in Server URL and try again."
     "provider_unavailable", "provider_response_interrupted" -> "The provider could not be reached. Try again."
     "provider_protocol_invalid", "provider_response_too_large" -> "The provider returned an unexpected response."
     "secret_store_not_configured" -> "This server cannot store credentials, so connections cannot be changed here."
