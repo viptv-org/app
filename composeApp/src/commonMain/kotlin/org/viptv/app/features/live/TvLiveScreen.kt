@@ -65,6 +65,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val tabFocus = LocalTvTabFocus.current
     val tab = tabFocus?.tab
     var navEntry by remember { mutableStateOf(tabPage.enteredFromNav) }
+    var searchFocused by remember { mutableStateOf(false) }
     val searchField = remember { FocusRequester() }; val watchFocus = remember { FocusRequester() }; val tileFocus = remember { FocusRequester() }
     val previewFocus = remember { FocusRequester() }
     val unreadFocus = remember { FocusRequester() }
@@ -78,7 +79,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val landed = remember { CompletableDeferred<Boolean>().also { if (hasRows && !navEntry) tabFocus?.restoring = it } }
     DisposableEffect(landed) { onDispose { if (tabFocus?.restoring === landed) tabFocus.restoring = null } }
     LaunchedEffect(hasRows) {
-        if (hasRows && !navEntry) try { landed.complete(gridFocus.claim()) } finally { landed.complete(false) }
+        if (hasRows && !navEntry) try { landed.complete(gridFocus.claim { !searchFocused }) } finally { landed.complete(false) }
     }
     BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage, restore) {
         if (grid.focused) {
@@ -111,7 +112,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     }
                 } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(tabPage.topControls().focusGroup(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip)
+                    if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip,
+                        onFocusChanged = { searchFocused = it })
                     else if (draft != null && spread == LiveSpread.Loading) LiveSearchSkeleton(Modifier.width(460.dp))
                     LiveFilters(controls.groupChoices, controls.chosenGroup, controls.chooseGroup, favoritesOnly, controls.favourites, controls.reset,
                         sources, selectedSource, controls.chooseSource, organize = organize, bleed = false, entry = chip,

@@ -67,7 +67,7 @@ internal fun LiveSearchField(draft: LiveSearchDraft, modifier: Modifier = Modifi
 
 @Composable
 internal fun TvLiveSearchField(draft: LiveSearchDraft, scale: Float, modifier: Modifier = Modifier,
-    requester: FocusRequester? = null, down: FocusRequester? = null) {
+    requester: FocusRequester? = null, down: FocusRequester? = null, onFocusChanged: ((Boolean) -> Unit)? = null) {
     TvTextField(draft.text, { draft.text = it }, scale, modifier, placeholder = LiveSearchPlaceholder, imeAction = ImeAction.Search,
-        submit = { draft.ask() }, requester = requester, down = down)
+        submit = { draft.ask() }, requester = requester, down = down, onFocusChanged = onFocusChanged)
 }
