@@ -14,10 +14,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.components.PictureFrame
 import org.viptv.app.components.drawFocusOutline
 import org.viptv.app.components.focusLift
 import org.viptv.app.components.rememberPictureChoice
+import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.connection.ViptvClientIdentity
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.motionSpec
 import org.viptv.engine.wire.Card
@@ -111,5 +114,21 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }.then(coverHero))
         }
+        if (prime && ViptvClientIdentity.platform == ClientPlatform.AndroidTv && !LocalReducedMotion.current) {
+            PrimeHeroTranslation()
+        }
+    }
+}
+
+// Fractional translation uses different shaders from the stationary preview behind the opaque hero.
+@Composable
+private fun PrimeHeroTranslation() {
+    Row(Modifier.zIndex(-1f)) {
+        Box(Modifier.size(8.dp).graphicsLayer { translationY = .5f; clip = true }.background(Palette.background)) {
+            Spacer(Modifier.matchParentSize().graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+            }.background(Palette.surface))
+        }
+        Spacer(Modifier.size(8.dp).graphicsLayer { translationY = .5f; alpha = .5f }.background(Palette.surface))
     }
 }
