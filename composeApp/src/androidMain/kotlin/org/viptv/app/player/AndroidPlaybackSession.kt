@@ -39,7 +39,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private fun reportPlace() {
         if (!closed && started && !cutShort) emit(place())
     }
-    private fun place() = input.mediaProgress(player.currentPosition,
+    private fun place(positionMillis: Long = player.currentPosition) = input.mediaProgress(positionMillis,
         player.duration.takeIf { it != C.TIME_UNSET && it > 0 }, windowOffsetMillis())
     private val application = context.applicationContext
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
@@ -320,11 +320,12 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (cutShort) return true
         val end = sourceEnd?.takeIf { it.cut }?.millis ?: return false
         if (player.currentPosition < end && player.playbackState != Player.STATE_ENDED) return false
-        val place = place()
+        // At a clock reset the player can end before or after the last readable sample.
+        val place = place(end)
         cutShort = true
         player.pause()
         note("${if (local) "local_file" else "stream"}_ends_ms=$end")
-        if (local) emit(PlayerFact.CutShort(input.mediaProgress(end, null, windowOffsetMillis()).positionMillis)) else {
+        if (local) emit(PlayerFact.CutShort(place.positionMillis)) else {
             input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
             emit(place)
             emit(PlayerFact.Failed)

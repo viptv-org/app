@@ -72,11 +72,14 @@ class SourceEndTest : SeekingTest() {
                 assertEquals(PlaybackErrorDetail(SOURCE_CUT), input.failureDetail)
                 assertTrue(position() in 58_000..60_000, "${position()}")
             }
+            val streamEnd = position()
             facts.clear()
             downloads(film, 0) {
                 playsUntil { ended() || stopped() }
                 assertFalse(ended())
-                assertTrue(facts.snapshot().filterIsInstance<PlayerFact.CutShort>().single().endMillis in 58_000..60_000, "${facts.snapshot()}")
+                val fileEnd = facts.snapshot().filterIsInstance<PlayerFact.CutShort>().single().endMillis
+                assertTrue(fileEnd in 58_000..60_000, "${facts.snapshot()}")
+                assertEquals(fileEnd, streamEnd, "The same film must stop at the same sample on either source")
             }
         }
     }
