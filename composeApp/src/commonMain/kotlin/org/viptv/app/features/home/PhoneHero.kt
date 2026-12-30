@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -30,11 +31,13 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import kotlin.math.abs
 
-private val PhoneShade = Brush.verticalGradient(
+internal val PhoneHeroMinHeight = 448.dp
+
+private fun phoneShade(extraTextScale: Float) = Brush.verticalGradient(
     0f to Palette.background.copy(.45f),
     .15f to Color.Transparent,
-    .34f to Color.Transparent,
-    .55f to Palette.background.copy(.67f),
+    (.34f - .13f * extraTextScale) to Color.Transparent,
+    (.55f - .16f * extraTextScale) to Palette.background.copy(.67f),
     .76f to Palette.background,
 )
 
@@ -62,8 +65,9 @@ internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, s
         else BufferedArtwork(url, Modifier.matchParentSize(), Alignment.TopCenter,
             onReady = { latest?.artworkReady(it) },
             onError = { source, _ -> failed = true; latest?.artworkReady(source) })
-        Box(Modifier.matchParentSize().background(PhoneShade))
-        Column(Modifier.fillMaxWidth().heightIn(min = 438.dp).padding(start = 18.dp, end = 18.dp, top = 158.dp),
+        val extra = (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f)
+        Box(Modifier.matchParentSize().background(remember(extra) { phoneShade(extra) }))
+        Column(Modifier.fillMaxWidth().heightIn(min = PhoneHeroMinHeight).padding(start = 18.dp, end = 18.dp, top = 158.dp),
             verticalArrangement = Arrangement.Bottom) {
             HeroCopyFade(card, Modifier.fillMaxWidth(), Alignment.BottomStart) { shown ->
                 Column {
