@@ -63,6 +63,9 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         { window -> LiveRoute(state, controller, true, LiveGuidePlayer(playing.id, window, resume = { guideOpen = false },
             tune = { id -> controller.chooseLiveChannel(id); guideOpen = false })) }
     }
+    val liveFavourite = if (television && !guideOpen) state.tvLiveFavourite(current.input) { input ->
+        if (!guideOpen) controller.togglePlayingFavorite(input)
+    } else null
     LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
         showBanner = !phone && (television || !nonTvControlsVisible)) {
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, playing, fallback, current, preferences, devicePlayback, surf,
@@ -71,7 +74,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
             close = if (guideable && !guideOpen && !state.liveReconnecting && state.playbackFailure == null && state.startup == null && current.input != null) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
-            openGuide = if (guideable) ({ guideOpen = true }) else null, nextPlayable = nextPlayable, surface = surface)
+            openGuide = if (guideable) ({ guideOpen = true }) else null, nextPlayable = nextPlayable, surface = surface, liveFavourite = liveFavourite)
     }
 }
 
@@ -83,7 +86,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     liveChannel: org.viptv.app.features.live.LiveSurfChannel?,
     controlsVisibleChanged: (Boolean) -> Unit,
     close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?,
-    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, nextPlayable: Boolean = true, surface: PlaybackSurface) {
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, nextPlayable: Boolean = true, surface: PlaybackSurface,
+    liveFavourite: TvLiveFavourite?) {
     val detail = state.detail
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
@@ -123,7 +127,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             sourceQuality = state.playingSource?.qualityLabel(), episodes = playing.episodes,
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
             nextEpisode = playing.next.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label.takeUnless { torrentFailure },
-            failureDescription = state.openFailureDescription() ?: state.standInDescription() ?: controller.incompleteDescription(state)),
+            failureDescription = state.openFailureDescription() ?: state.standInDescription() ?: controller.incompleteDescription(state),
+            liveFavourite = liveFavourite),
         chooseSources = if (state.sourceTitle?.direct_play == true && !isLive && !localFailure && !torrentFailure) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = retry, tryAgain = controller::tryPlaybackAgain, waitNotice = state.waitNotice?.text, backChanged = backChanged,
         playbackKey = playerScreenKey(current.key, state.playbackFailure),

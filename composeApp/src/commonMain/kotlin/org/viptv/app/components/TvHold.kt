@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 
 internal const val TvHoldMillis = 700L
 
-private val TvHoldKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+internal val TvOkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 // A long press can move focus into a different window while the remote is
 // still repeating OK. The press belongs to the opener until its matching up.
@@ -38,7 +38,7 @@ internal class TvHoldRelease {
         val pending = key ?: return false
         if (event.key != pending) {
             // A popup can take focus before a timestamp-less opener sees its release.
-            if (start == null && event.type == KeyEventType.KeyDown && event.key in TvHoldKeys) key = null
+            if (start == null && event.type == KeyEventType.KeyDown && event.key in TvOkKeys) key = null
             return false
         }
         // Android can cancel the old window's key while the same physical
@@ -58,6 +58,7 @@ internal val LocalTvHoldRelease = staticCompositionLocalOf<TvHoldRelease?> { nul
 
 // A physical down timestamp where available. Releases and repeats aren't starts.
 internal expect fun KeyEvent.tvPressStart(): Long?
+internal expect fun KeyEvent.isCancelledOrRepeatedTvPress(): Boolean
 
 // A grid may attach seven controls in one frame. The timer and its scope
 // are only needed for the one control that actually receives an OK press.
@@ -101,7 +102,7 @@ private class TvHoldNode(private var enabled: Boolean, private var holdMillis: L
     override fun onKeyEvent(event: KeyEvent) = false
 
     override fun onPreKeyEvent(event: KeyEvent): Boolean {
-        if (event.key !in TvHoldKeys) return false
+        if (event.key !in TvOkKeys) return false
         if (event.type == KeyEventType.KeyDown) {
             if (!enabled) return false
             if (down) return true

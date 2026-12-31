@@ -77,11 +77,12 @@ private fun BoxScope.TvGlass(corner: Dp, scale: Float, tint: Color = Color.Trans
 internal fun TvGlassAction(modifier: Modifier, scale: Float,
     requester: FocusRequester? = null, down: FocusRequester? = null, cornerRadius: Dp = 12.dp * scale,
     contentPadding: PaddingValues = PaddingValues(horizontal = TvActionPadding * scale), background: Color = Palette.text.copy(alpha = .16f),
-    activate: () -> Unit, content: @Composable RowScope.(Color) -> Unit) {
+    activate: () -> Unit, checked: Boolean? = null, restingInk: Color = Palette.text, keyPressed: Boolean = false,
+    content: @Composable RowScope.(Color) -> Unit) {
     Box {
         TvGlass(cornerRadius, scale)
         TvAction(down?.let { target -> modifier.focusProperties { this.down = target } } ?: modifier, scale,
             requester = requester, activate = activate, contentPadding = contentPadding,
-            background = background, cornerRadius = cornerRadius, content = content)
+            background = background, cornerRadius = cornerRadius, checked = checked, restingInk = restingInk, keyPressed = keyPressed, content = content)
     }
 }

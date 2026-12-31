@@ -117,6 +117,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val owner = mutable.value.selectedProfile
     val profile = requireNotNull(owner ?: localCopy?.let { downloadEngine?.record(it)?.profileId })
     val title = mutable.value.sourceTitle
+    val liveChannel = livePlaybackChannel
     if (!admissionCurrent()) return
     if (mutable.value.preferences == null && owner != null && (localCopy == null || catalogOnline())) loadPreferences()
     val profilePreferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
@@ -206,7 +207,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         opened.revision, timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = inputPreferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
         requiredAudioIndex = opened.requiredAudioIndex, localTorrent = opened.localTorrent, title = card.title, startChosen = positionMillis != null,
-        stats = opened.stats, owner = playbackKey(card, source),
+        stats = opened.stats, owner = playbackKey(card, source), liveChannelId = liveChannel.takeIf { opened.live },
         remoteSeek = if (lease?.reopensForSeek == true) seekByReopening(source, profile, viewing) else null,
         subtitleContent = { id ->
             // A device-local store owns its subtitles: a missing track is empty, never a remote call it cannot make.
