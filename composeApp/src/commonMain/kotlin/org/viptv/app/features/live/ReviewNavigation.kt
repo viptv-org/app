@@ -142,7 +142,6 @@ internal class ReviewNavigation(private val scope: CoroutineScope, private val l
             }
             return true
         }
-        if (key == Key.Escape || key == Key.Back) return false
         if (event.type != KeyEventType.KeyDown) return true
         val from = requested ?: current
         val destination = when (key) {

@@ -33,7 +33,7 @@ internal class ReviewFixture : AutoCloseable {
     val directories = EngineRequests<String>()
     val lineupReads = EngineRequests<String>()
     var settings = """{"mode":"lineup","active_lineup_id":"US_Combined"}"""
-    var catalog = """{"presets":[{"id":"US_Combined","name":"US Combined"},{"id":"Other","name":"Other"}],"gap_review":true}"""
+    var catalog = """{"presets":[{"id":"US_Combined","name":"US Combined","country":"US","description":"Broadcast, local and cable channels","channel_count":463,"category_count":16},{"id":"Other","name":"Regional Mix","country":"US","channel_count":112,"category_count":6}],"gap_review":true}"""
     var respondToReview: suspend MockRequestHandleScope.(String) -> HttpResponseData = { respond(gapsJson(Harbour, Orchard, Lantern)) }
     val remote = RemoteConnection("https://watch.example", LineupReviewStore, clock.server { request ->
         when (val path = request.url.encodedPath) {

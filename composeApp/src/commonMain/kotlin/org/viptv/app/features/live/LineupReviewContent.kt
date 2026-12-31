@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.*
+import org.viptv.app.components.Button
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.app.theme.Palette
@@ -221,7 +222,7 @@ private fun ReviewFooter(review: LineupReview, m: ReviewMetrics, nav: ReviewNavi
 
 @Composable
 private fun ReviewButton(label: String, m: ReviewMetrics, enabled: Boolean, target: Modifier, pending: Boolean = false, activate: () -> Unit) {
-    val modifier = target.fillMaxWidth().heightIn(min = m.buttonHeight).announce()
+    val modifier = target.fillMaxWidth().heightIn(min = m.buttonHeight).announce().blockPendingPress(enabled)
         .then(if (pending) Modifier.semantics { disabled() } else Modifier)
     if (m.tv) TvAction(modifier, m.scale, primary = true, enabled = enabled, keepFocus = pending, activate = activate) { ink ->
         Text(label, color = ink, fontSize = m.row, fontWeight = FontWeight.SemiBold)

@@ -4,6 +4,8 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -15,6 +17,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -25,15 +28,34 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.viptv.app.components.*
+import org.viptv.app.components.OutlinedButton
 import org.viptv.app.state.*
 import org.viptv.app.theme.Palette
 
 private const val ReviewTitle = "Review missing channels"
 
+// A disabled action can retain keyboard focus, so its click target can outlive a pending write.
+@Composable
+internal fun Modifier.blockPendingPress(enabled: Boolean): Modifier {
+    val active by rememberUpdatedState(enabled)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!active) {
+                down.consume()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ReviewEntry(controls: ReviewControls, state: LiveOrganizeState, scale: Float?) {
     val pending = state.review?.saving != null
-    val modifier = Modifier.focusRequester(controls.opener)
+    val modifier = Modifier.focusRequester(controls.opener).blockPendingPress(!state.busy)
         .then(if (pending) Modifier.semantics { disabled() } else Modifier)
     if (scale == null) {
         OutlinedButton(controls.open, modifier.heightIn(min = 48.dp), enabled = !state.busy || pending) {
