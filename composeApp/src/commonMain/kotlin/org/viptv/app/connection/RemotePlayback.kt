@@ -146,7 +146,7 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
     private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null,
-    private val admission: PlaybackAdmission? = null, private val copiedHls: Boolean = false) {
+    private val admission: PlaybackAdmission? = null, copiedHls: Boolean = false) {
     private val path = "/api/playback/${input.id.encodeURLPathPart()}"
     val convertsVideo = admission?.request?.stringField("conversion") == "video"
     private val browserHls = gateway && reopensForSeek && !input.live && remote.browserSession &&
@@ -476,7 +476,8 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
     }
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
-        admission = admission, copiedHls = delivery.stringField("format") == "hls" && delivery.stringField("video_mode") == "copy")
+        admission = admission, copiedHls = delivery.stringField("format") == "hls" && delivery.stringField("video_mode") == "copy" &&
+            delivery.stringField("mode") in listOf("remux", "transcode"))
 }
 
 internal fun JsonObject.authorizedTimingRelease(): String? =

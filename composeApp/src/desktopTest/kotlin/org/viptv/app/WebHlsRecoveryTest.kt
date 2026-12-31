@@ -15,12 +15,17 @@ class WebHlsRecoveryTest {
     private val other = SourceCandidate("other", "addon:2", "Other")
     private val movie = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "addon:1", title = "Movie", badges = emptyList())
 
-    private inner class Browser {
+    private inner class Browser(platform: ClientPlatform) {
         val fixture = LocalSetupFixture()
         val clock = fixture.clock
         val requests = EngineRequests<JsonObject>()
         val calls = EngineRequests<String>()
         var tracks = ""
+        var videoMode = "copy"
+        var deliveryMode = "remux"
+        var format = "hls"
+        var live = false
+        var cast = false
         private val client = clock.server { request ->
             val path = request.url.encodedPath
             val payload = if (path == "/api/playback" && request.method == HttpMethod.Post) {
@@ -29,9 +34,9 @@ class WebHlsRecoveryTest {
                 val id = "lease-${requests.size}"
                 calls += "open $id"
                 val start = if (body.getValue("resume").jsonPrimitive.boolean) 115.0 else body.getValue("position").jsonPrimitive.double
-                val mode = if ("conversion" in body) "encode" else "copy"
+                val mode = if ("conversion" in body) "encode" else videoMode
                 """{"id":"$id","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/media/$id/token/index.m3u8",
-                    "format":"hls","mode":"remux","video_mode":"$mode","audio_mode":"copy","live":false,
+                    "format":"$format","mode":"$deliveryMode","video_mode":"$mode","audio_mode":"copy","live":$live,
                     "position":0,"timeline_offset_seconds":$start,"duration":3600$tracks}}"""
             } else {
                 if (request.method == HttpMethod.Delete) calls += "close $path"
@@ -39,11 +44,12 @@ class WebHlsRecoveryTest {
             }
             respond(payload, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }
-        val app = ApplicationController(clock.scope, fixture.store, playbackPlatform = ClientPlatform.Web).apply {
+        val app = ApplicationController(clock.scope, fixture.store, playbackPlatform = platform).apply {
             connection = RemoteConnection("https://watch.example", fixture.store, client, browserMode = true)
             leaseOpener = PlaybackLeaseOpener { remote, candidate, profile, gateway, position, stage ->
                 remote.openPlayback(candidate, profile, buildJsonObject {
                     put("platform", "web"); put("can_play_direct", false)
+                    if (this@Browser.cast) put("kind", "cast_receiver")
                 }, gateway, position, torrents = null, stage = stage)
             }
             mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sourceTitle = movie,
@@ -52,9 +58,40 @@ class WebHlsRecoveryTest {
         fun current() = assertNotNull(app.state.value.playback)
     }
 
-    private fun browser(test: Browser.() -> Unit) {
-        val browser = Browser()
+    private fun browser(platform: ClientPlatform = ClientPlatform.Web, test: Browser.() -> Unit) {
+        val browser = Browser(platform)
         try { browser.test() } finally { browser.fixture.close(browser.app) }
+    }
+
+    @Test fun onlyManagedBrowserHlsWithCopiedVideoCanRequestConversion() {
+        for (platform in ClientPlatform.entries.filterNot { it == ClientPlatform.Web }) browser(platform) {
+            clock.act { app.playSource(source) }
+            assertNull(current().retryWithVideoConversion, platform.wire)
+        }
+        browser {
+            fun checkEligibility(allowed: Boolean, why: String) {
+                clock.act { app.openSource(source, forceGateway = false) }
+                assertEquals(allowed, current().retryWithVideoConversion != null, why)
+            }
+            live = true
+            checkEligibility(false, "live")
+            live = false
+            cast = true
+            checkEligibility(false, "casting")
+            cast = false
+            format = "mp4"
+            checkEligibility(false, "MP4")
+            format = "hls"
+            for (mode in listOf("encode", "none", "")) {
+                videoMode = mode
+                checkEligibility(false, "video_mode=$mode")
+            }
+            videoMode = "copy"
+            deliveryMode = "direct"
+            checkEligibility(false, "provider passthrough")
+            deliveryMode = "transcode"
+            checkEligibility(true, "audio encoded with video copied")
+        }
     }
 
     @Test fun aRefusedPlaylistBeforeTheFirstFrameReopensTheChosenSourceAtItsResumePoint() = browser {
