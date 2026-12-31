@@ -16,7 +16,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private var nextCaptionStyle = 0
-private class BrowserVideoLifetime { var active = false; var playRequest = 0L }
+private class BrowserVideoLifetime {
+    var active = false
+    var playRequest = 0L
+    var errors: BrowserHlsErrors? = null
+}
 
 @OptIn(ExperimentalComposeUiApi::class, kotlin.js.ExperimentalWasmJsInterop::class)
 @Composable
@@ -119,14 +123,14 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         BrowserPictureInPictureVideo.attach(video)
         lifetime.active = true
         var disposed = false
-        var removeHlsErrors: (() -> Unit)? = null
         var removeHlsAudioListeners: (() -> Unit)? = null
         var reportedBuffered: List<BufferedRange>? = null
-        fun reportFailure() {
+        val errors = BrowserHlsErrors(input) {
             gatewayTiming?.select(null)
             retainedAudio = false
             latestObserve(PlayerFact.Failed)
         }
+        lifetime.errors = errors
         fun reportWork(ranges: List<BufferedRange>) = latestObserve(bufferedWork(ranges, (video.currentTime * 1000).toLong()))
         fun reportBuffered() {
             if (disposed) return
@@ -154,7 +158,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         }
         listeners.on(video, "progress") { reportBuffered() }
         listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
-        listeners.on(video, "pause") { latestObserve(PlayerFact.Status("Paused")) }
+        listeners.on(video, "pause") { if (video.error == null) latestObserve(PlayerFact.Status("Paused")) }
         listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")); reportWork(browserBufferedRanges(video)) }
         listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
         listeners.on(video, "timeupdate") {
@@ -162,7 +166,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             val timing = input.subtitleSync.ui.value
             if (!video.paused && (timing.automatic || timing.manual || timing.applying)) retime()
         }
-        listeners.on(video, "error") { reportFailure() }
+        listeners.on(video, "error") { errors.mediaFailed(video.error?.code?.toInt()) }
         listeners.on(video, "ended") { latestObserve(PlayerFact.Status("Ended")) }
         val playlist = input.isHlsPlaylist()
         // Chrome reports native HLS as "maybe", but that path fails on gateway playlists and jumps to a live edge: use MSE first.
@@ -172,11 +176,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
                 if ((input.preferences.subtitleMode != "never")) input.preferences.preferred_subtitle_language.orEmpty() else "",
                 if (input.live) -1.0 else input.positionMillis.coerceAtLeast(0) / 1000.0)).also {
                 val controller = it
-                val event = Hls.Events.ERROR
-                val listener = listenForFatalHlsError(controller, event) {
-                    if (!disposed) reportFailure()
-                }
-                removeHlsErrors = { removeHlsErrorListener(controller, event, listener) }
+                errors.attach(controller)
                 it.subtitleDisplay = subtitleModeEnabled(input.automaticSubtitles.value.subtitleMode, input.preferences.preferred_audio_language, null)
                 val audioUpdated = Hls.Events.AUDIO_TRACKS_UPDATED
                 val audioSwitched = Hls.Events.AUDIO_TRACK_SWITCHED
@@ -215,7 +215,6 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         fun releaseVideo() {
             tracks.values.forEach { it.element.remove() }
             tracks.clear()
-            removeHlsErrors?.invoke(); removeHlsErrors = null
             removeHlsAudioListeners?.invoke(); removeHlsAudioListeners = null
             hlsController?.destroy(); hlsController = null
             video.pause(); video.removeAttribute("src"); video.load()
@@ -225,6 +224,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         onDispose {
             disposed = true
             lifetime.active = false; lifetime.playRequest++
+            errors.close(); lifetime.errors = null
             listeners.clear()
             gatewayTiming?.select(null)
             BrowserPictureInPictureVideo.detach(video, ::releaseVideo)
@@ -287,6 +287,6 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         if (paused) video.pause()
         else requestBrowserPlay(video,
             { if (lifetime.active && lifetime.playRequest == request) latestObserve(PlayerFact.Status("Paused")) },
-            { if (lifetime.active && lifetime.playRequest == request) latestObserve(PlayerFact.Failed) })
+            { if (lifetime.active && lifetime.playRequest == request) lifetime.errors?.mediaFailed(video.error?.code?.toInt()) })
     }
 }
