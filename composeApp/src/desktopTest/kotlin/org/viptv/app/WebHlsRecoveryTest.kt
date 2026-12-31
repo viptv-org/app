@@ -59,8 +59,8 @@ class WebHlsRecoveryTest {
                 """{"id":"$id","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/media/$id/token/index.m3u8",
                     "format":"$format","mode":"$deliveryMode","video_mode":"$mode","audio_mode":"copy","live":$live,
                     "position":0,"timeline_offset_seconds":$start,"duration":3600$tracks}}"""
-            } else if (request.method == HttpMethod.Get && path == "/api/playback/lease-2") {
-                """{"id":"lease-2","status":"starting"}"""
+            } else if (request.method == HttpMethod.Get && path == "/api/playback/lease-${requests.size}") {
+                """{"id":"lease-${requests.size}","status":"starting"}"""
             } else {
                 if (request.method == HttpMethod.Delete) calls += "close $path"
                 "{}"
@@ -256,6 +256,52 @@ class WebHlsRecoveryTest {
         switchEpisode(refuseOutgoing = true)
         assertTrue(requests.none { "conversion" in it })
         assertEquals("fresh", app.state.value.playingSource?.id)
+    }
+
+    @Test fun leavingDuringAnEpisodeConversionReleasesBothEpisodesAndCancelsTheRequest() {
+        for (close in listOf(true, false)) browser {
+            switchEpisode()
+            conversion = Conversion.Starting
+            clock.act { assertNotNull(current().retryWithVideoConversion).invoke() }
+            clock.act { if (close) app.closePlayer() else app.openSource(other, forceGateway = false) }
+            assertNull(app.episodeSwitch.value)
+            for (lease in 1..3) assertEquals(1, calls.count { it == "close /api/playback/lease-$lease" })
+            if (close) assertNull(app.state.value.playback) else assertEquals("lease-4", current().id)
+        }
+    }
+
+    @Test fun onlyTheConvertedEpisodesFirstPictureReleasesTheParkedLease() = browser {
+        switchEpisode()
+        val copy = current()
+        clock.act { assertNotNull(copy.retryWithVideoConversion).invoke() }
+        val converted = current()
+        assertEquals("lease-3", converted.id)
+        val frame = PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented)
+        clock.act { app.observePlaybackFor(copy, frame) }
+        assertFalse("close /api/playback/lease-1" in calls)
+        clock.act { app.observePlaybackFor(converted, frame) }
+        assertEquals(1, calls.count { it == "close /api/playback/lease-1" })
+        assertNull(app.episodeSwitch.value)
+        assertEquals(episode(2), app.state.value.sourceTitle)
+        assertSame(converted, current())
+    }
+
+    @Test fun aConversionBeforeTheNewEpisodePresentsKeepsTheOldOneAvailableForRollback() {
+        for (result in listOf(Conversion.Refuse, Conversion.Starting, Conversion.Encode)) browser {
+            val previous = switchEpisode()
+            conversion = result
+            clock.act { assertNotNull(current().retryWithVideoConversion).invoke() }
+            assertTrue("close /api/playback/lease-2" in calls)
+            assertFalse("close /api/playback/lease-1" in calls)
+            if (result == Conversion.Starting) clock.act { app.cancelEpisodeSwitch() }
+            if (result == Conversion.Encode) clock.act { app.observePlaybackFor(current(), PlayerFact.Failed) }
+            assertSame(previous, current())
+            assertEquals(episode(1), app.state.value.sourceTitle)
+            assertEquals(151_500L, current().titlePositionMillis)
+            assertTrue(app.state.value.paused)
+            assertNull(app.state.value.fallbackNotice)
+            if (result != Conversion.Refuse) assertTrue("close /api/playback/lease-3" in calls)
+        }
     }
 
 }

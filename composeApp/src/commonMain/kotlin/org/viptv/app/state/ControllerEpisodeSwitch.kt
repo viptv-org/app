@@ -23,10 +23,10 @@ internal data class EpisodeSwitch(
 internal data class OpenedEpisodePlayback(val input: PlaybackInput, val lease: RemotePlaybackLease?, val download: String?,
     val profile: String, val episode: Card, val generation: Long, val selection: EpisodeSwitch, val reuseInput: Boolean = false)
 
-internal data class EpisodeSwitchRollback(
+internal class EpisodeSwitchRollback(
     val previous: ApplicationState,
     val replacement: Card,
-    val replacementId: String,
+    var replacementId: String,
     val position: Long,
     val previousLease: RemotePlaybackLease?,
 )

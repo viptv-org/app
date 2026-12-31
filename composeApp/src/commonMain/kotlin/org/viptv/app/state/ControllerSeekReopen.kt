@@ -16,7 +16,11 @@ private val capacityCodes = setOf("gateway_capacity", "playback_capacity", "view
 
 internal val Exception.capacityFull: Boolean get() = this is RemoteFailure && code in capacityCodes
 
-internal class ManagedReopen(var origin: RemotePlaybackLease?, val convertVideo: Boolean = origin?.convertsVideo == true)
+internal class ManagedReopen(var origin: RemotePlaybackLease?, val convertVideo: Boolean = origin?.convertsVideo == true,
+    val pendingEpisode: EpisodeSwitchRollback? = null)
+
+internal fun ApplicationController.videoConversion(lease: RemotePlaybackLease) = ManagedReopen(lease, convertVideo = true,
+    pendingEpisode = episodeRollback?.takeIf { it.replacementId == lease.input.id })
 
 internal fun ApplicationController.recoverBrowserVideo(lease: RemotePlaybackLease, source: SourceCandidate, input: PlaybackInput) {
     val state = mutable.value
@@ -30,7 +34,7 @@ internal fun ApplicationController.recoverBrowserVideo(lease: RemotePlaybackLeas
     val position = (if (firstFrameSeen) placeToReopen() else opening?.positionMillis) ?: input.titlePositionMillis
     castBypass = true
     openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = pausedByViewer(), choice = sourceChoice,
-        trackRestore = input.trackChoicesForRetry(), managedReopen = ManagedReopen(lease, convertVideo = true), viewing = input.viewing)
+        trackRestore = input.trackChoicesForRetry(), managedReopen = videoConversion(lease), viewing = input.viewing)
 }
 
 internal fun ApplicationController.seekByReopening(source: SourceCandidate, profile: String, viewing: Viewing): (Long) -> Unit {

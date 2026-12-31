@@ -67,6 +67,8 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
                 !native && managedReopen?.convertVideo != true && !desktopLocalPlayback(source))) throw error
             currentCoroutineContext().ensureActive()
             val remote = error as? RemoteFailure
+            if (remote?.sessionExpired != true && managedReopen?.pendingEpisode != null &&
+                episodeRollback === managedReopen.pendingEpisode && rollbackEpisodeSwitch(null)) return@run
             if (remote?.sessionExpired != true && !native &&
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway,
                     requestedMillis = positionMillis)) return@run
@@ -90,9 +92,14 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     trackRestore: PlaybackTrackRestore? = null, managedReopen: ManagedReopen? = null, viewing: Viewing = Viewing(),
     nativeRetry: NativeTorrentRetry? = null) {
     var source = requested
-    fun admissionCurrent(): Boolean = openedEpisode == null || (generation == openedEpisode.generation &&
-        mutable.value.selectedProfile == openedEpisode.profile && sameTitle(mutable.value.sourceTitle, openedEpisode.episode) &&
-        mutable.value.screen == Screen.Player && episodeSwitch.value === openedEpisode.selection)
+    val pendingEpisode = managedReopen?.pendingEpisode
+    fun admissionCurrent(): Boolean = when {
+        pendingEpisode != null -> episodeRollback === pendingEpisode && mutable.value.screen == Screen.Player &&
+            !mutable.value.viewerMovedOn(pendingEpisode.previous.selectedProfile, pendingEpisode.replacement)
+        openedEpisode != null -> generation == openedEpisode.generation && mutable.value.screen == Screen.Player &&
+            !mutable.value.viewerMovedOn(openedEpisode.profile, openedEpisode.episode) && episodeSwitch.value === openedEpisode.selection
+        else -> true
+    }
     if (!admissionCurrent()) return
     progressJob?.join()
     currentCoroutineContext().ensureActive()
@@ -100,7 +107,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val episodeHandoff = openedEpisode != null && !openedEpisode.reuseInput
     val reused = openedEpisode?.takeIf { it.reuseInput }
     val parked = if (episodeHandoff) episodeRollback?.previousLease else reused?.lease
-    val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null, retainTimingFor = reused?.input)
+    if (pendingEpisode != null) mutable.value.playback?.revokeTiming()
+    val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null || pendingEpisode != null, retainTimingFor = reused?.input)
     this.sourceChoice = choice
     asksToOpen(positionMillis)
     firstFrameSeen = false
@@ -189,6 +197,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         } finally { updateState { next -> next.copy(openingStage = null) } }
     } else null
     if (!admissionCurrent()) {
+        if (pendingEpisode != null) closePlaybackQuietly(lease)
         endDownloadPlayback(download)
         return
     }
@@ -242,6 +251,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.length = mediaLengths.of(input)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, card)
+    pendingEpisode?.replacementId = input.id
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, when {
         download != null -> "local"
