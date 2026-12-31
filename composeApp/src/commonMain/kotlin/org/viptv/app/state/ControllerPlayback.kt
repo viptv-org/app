@@ -144,7 +144,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         val operation = managedReopen ?: return lease(source)
         val origin = operation.origin ?: return lease(source)
         if (operation.convertVideo) {
-            val converted = origin.reopenWithVideoConversion(requireNotNull(remote), source, profile, requireNotNull(positionMillis), trackRestore, stage)
+            val converted = origin.reopenWithVideoConversion(requireNotNull(remote), requested, source, profile,
+                requireNotNull(positionMillis), trackRestore, stage)
             keepManagedSubtitle = trackRestore?.subtitle?.fromProvider == false &&
                 converted.input.gatewayEmbeddedSubtitleIdentity != null &&
                 converted.input.gatewayEmbeddedSubtitleIdentity == origin.input.gatewayEmbeddedSubtitleIdentity
@@ -173,7 +174,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         return lease(source)
     }
     suspend fun rediscover(missing: RemoteFailure?): SourceCandidate {
-        val found = rediscoveredSource(source, sameFile = nativeRetry != null) ?: throw (missing ?: RemoteFailure(404, "This source is no longer available.", "source_not_found"))
+        val found = rediscoveredSource(source, sameFile = nativeRetry != null || managedReopen?.convertVideo == true)
+            ?: throw (missing ?: RemoteFailure(404, "This source is no longer available.", "source_not_found"))
         source = found
         updateState { next -> next.copy(playingSource = found, openingSource = found) }
         return found
@@ -188,11 +190,13 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val liveAdmission = diagnostic.takeIf { title?.isLiveCard() == true }
     val lease = if (openedEpisode != null) openedEpisode.lease else if (store == null && download == null) liveAdmission.diagnoseAdmission {
         try {
-            if (resolveAgain) lease(rediscover(null))
-            else try { firstAdmission() }
+            if (resolveAgain) rediscover(null)
+            try { firstAdmission() }
             catch (stale: RemoteFailure) {
-                if (managedReopen?.convertVideo == true || !stale.expiredSourceGrant() || stale is NativeTorrentFailure && stale.admitted) throw stale
-                lease(rediscover(stale))
+                if (resolveAgain || !stale.expiredSourceGrant() || stale is NativeTorrentFailure && stale.admitted) throw stale
+                if (managedReopen?.convertVideo == true && managedReopen.origin?.convertsVideo != true) throw stale
+                val renewed = rediscover(stale)
+                if (managedReopen?.convertVideo == true) firstAdmission() else lease(renewed)
             }
         } finally { updateState { next -> next.copy(openingStage = null) } }
     } else null

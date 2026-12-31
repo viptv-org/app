@@ -241,8 +241,10 @@ internal fun ApplicationController.rollbackEpisodeSwitch(input: PlaybackInput?, 
                 firstFrameSeen = false
                 throw NativeTorrentFailure(detail = "renew:lost")
             }
-            openSourceNow(source, forceGateway = false, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
-                localCopy = download, openedEpisode = reuse, trackRestore = native?.tracks ?: oldInput.trackChoicesForReopen(), nativeRetry = native)
+            val managed = if (reuse == null && parked?.convertsVideo == true) videoConversion(parked) else null
+            openSourceNow(source, forceGateway = managed != null, positionMillis = rollback.position, pausedAfterOpen = previous.paused,
+                localCopy = download, openedEpisode = reuse, trackRestore = native?.tracks ?: oldInput.trackChoicesForReopen(),
+                managedReopen = managed, nativeRetry = native)
             if (generation != ownerGeneration || mutable.value.selectedProfile != profile || !sameTitle(mutable.value.sourceTitle, title)) return@run
             val restored = mutable.value.playback ?: return@run
             if (restoringEpisodeLease === reusedLease) restoringEpisodeLease = null

@@ -19,6 +19,10 @@ class WebHlsRecoveryTest {
     private fun episode(number: Long) = series.copy(identity = MediaIdentity("episode-$number", "series", emptyList(),
         EpisodeCoordinates("aired", 1, number)), parent_identity = series.identity, direct_play = true)
     private enum class Conversion { Encode, Refuse, Starting, Copy }
+    private val inspectedTracks = ""","selected_audio":{"input_index":3,"output_audio_ordinal":0,"language":"jpn"},
+        "audio_tracks":[{"input_index":3,"selected":true}],
+        "selected_subtitle":{"input_index":7,"output_index":0,"output_stream_index":0,"language":"eng"},
+        "subtitle_tracks":[{"input_index":7,"selected":true,"supported":true}]"""
 
     private inner class Browser(platform: ClientPlatform) {
         val fixture = LocalSetupFixture()
@@ -33,11 +37,18 @@ class WebHlsRecoveryTest {
         var cast = false
         var copyOffset: Double? = null
         var conversion = Conversion.Encode
+        var lostLease: HttpStatusCode? = null
+        var expiredGrant = false
+        var discoveredFingerprint = ""
         private val client = clock.server { request ->
             val path = request.url.encodedPath
             val json = headersOf(HttpHeaders.ContentType, "application/json")
+            if (path == "/api/playback/lease-2/heartbeat") lostLease?.let { status ->
+                val code = if (status == HttpStatusCode.Gone) "playback_expired" else "playback_not_found"
+                return@server respond("""{"error":"Expired","error_code":"$code"}""", status, json)
+            }
             if (path == "/api/streams") return@server respond(
-                """{"done":true,"streams":[{"id":"fresh","name":"Chosen","source_addon_id":"addon:1"}]}""", headers = json)
+                """{"done":true,"streams":[{"id":"fresh","name":"Chosen","source_addon_id":"addon:1","source_fingerprint":"$discoveredFingerprint"}]}""", headers = json)
             if (path.endsWith("/source-ranking")) return@server respond(
                 """{"streams":[{"id":"fresh"}],"best_match_id":"fresh","best_match_ids":["fresh"]}""", headers = json)
             val payload = if (path == "/api/playback" && request.method == HttpMethod.Post) {
@@ -45,6 +56,8 @@ class WebHlsRecoveryTest {
                 requests += body
                 val id = "lease-${requests.size}"
                 calls += "open $id"
+                if (expiredGrant && body["stream_id"] == JsonPrimitive("chosen"))
+                    return@server respond("""{"error":"Expired","error_code":"source_not_found"}""", HttpStatusCode.NotFound, json)
                 val start = when {
                     "conversion" !in body && copyOffset != null -> copyOffset
                     body.getValue("resume").jsonPrimitive.boolean -> 115.0
@@ -80,11 +93,12 @@ class WebHlsRecoveryTest {
                 sources = listOf(source, other), preferences = PreferencesSnapshot())
         }
         fun current() = assertNotNull(app.state.value.playback)
-        fun switchEpisode(refuseOutgoing: Boolean = false): PlaybackInput {
+        fun switchEpisode(refuseOutgoing: Boolean = false, convertPrevious: Boolean = false): PlaybackInput {
             clock.act {
                 app.updateState { it.copy(sourceTitle = episode(1)) }
                 app.playSource(source)
             }
+            if (convertPrevious) clock.act { assertNotNull(current().retryWithVideoConversion).invoke() }
             val previous = current()
             clock.act {
                 app.observePlaybackFor(previous, PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
@@ -95,7 +109,7 @@ class WebHlsRecoveryTest {
                 if (refuseOutgoing) assertNotNull(previous.retryWithVideoConversion).invoke()
             }
             assertEquals(episode(2), app.state.value.sourceTitle)
-            assertEquals("lease-2", current().id)
+            assertEquals(if (convertPrevious) "lease-3" else "lease-2", current().id)
             assertEquals(EpisodeSwitchPhase.Starting, app.episodeSwitch.value?.phase)
             return previous
         }
@@ -165,10 +179,7 @@ class WebHlsRecoveryTest {
 
     @Test fun aLateRefusalKeepsTheEpisodeTitleTimePauseAndInspectedInputTracks() = browser {
         val episode = movie.copy(identity = MediaIdentity("series:2:7", "series", emptyList(), EpisodeCoordinates("aired", 2, 7)))
-        tracks = ""","selected_audio":{"input_index":3,"output_audio_ordinal":0,"language":"jpn"},
-            "audio_tracks":[{"input_index":3,"selected":true}],
-            "selected_subtitle":{"input_index":7,"output_index":0,"output_stream_index":0,"language":"eng"},
-            "subtitle_tracks":[{"input_index":7,"selected":true,"supported":true}]"""
+        tracks = inspectedTracks
         clock.act {
             app.updateState { it.copy(sourceTitle = episode) }
             app.playSource(source)
@@ -256,6 +267,70 @@ class WebHlsRecoveryTest {
         switchEpisode(refuseOutgoing = true)
         assertTrue(requests.none { "conversion" in it })
         assertEquals("fresh", app.state.value.playingSource?.id)
+    }
+
+    @Test fun rollbackOfAnExpiredParkedLeaseKeepsTheConversion() = browser {
+        switchEpisode(convertPrevious = true)
+        clock.act {
+            lostLease = HttpStatusCode.Gone
+            app.observePlaybackFor(current(), PlayerFact.Failed)
+        }
+        assertEquals(episode(1), app.state.value.sourceTitle)
+        assertEquals(JsonPrimitive("video"), requests.last()["conversion"])
+        assertEquals(151_500L, current().titlePositionMillis)
+        assertNull(current().retryWithVideoConversion)
+    }
+
+    @Test fun aNewGrantForADifferentReleaseCannotInheritTheConversion() = browser {
+        clock.act { app.playSource(source) }
+        clock.act { assertNotNull(current().retryWithVideoConversion).invoke() }
+        clock.act {
+            discoveredFingerprint = "unrelated"
+            lostLease = HttpStatusCode.NotFound
+            app.playbackInFront(true)
+        }
+        clock.until("loss of the original release") { app.state.value.screen == Screen.Sources || requests.size > 2 }
+        assertEquals(2, requests.size)
+        assertNull(app.state.value.playback)
+    }
+
+    @Test fun anExpiredGrantWhileReacquiringConvertedPlaybackIsRefreshedOnce() = browser {
+        clock.act { app.playSource(source) }
+        clock.act { assertNotNull(current().retryWithVideoConversion).invoke() }
+        clock.act {
+            expiredGrant = true
+            lostLease = HttpStatusCode.Gone
+            app.playbackInFront(true)
+        }
+        assertEquals(listOf("chosen", "chosen", "chosen", "fresh"), requests.map { it.getValue("stream_id").jsonPrimitive.content })
+        assertEquals(JsonPrimitive("video"), requests.last()["conversion"])
+        assertNull(current().retryWithVideoConversion)
+    }
+
+    @Test fun aLostConvertedLeaseKeepsItsDeliveryAndTracksEvenWhenTheStreamGrantChanges() {
+        for (loss in listOf(HttpStatusCode.Gone, HttpStatusCode.NotFound)) browser {
+            tracks = inspectedTracks
+            clock.act { app.playSource(source) }
+            clock.act { assertNotNull(current().retryWithVideoConversion).invoke() }
+            val converted = current()
+            clock.act {
+                converted.reportTimingTracks(PlaybackTracks(subtitles = listOf(PlaybackTrack(0, "Subtitles", true, "en"))))
+                app.observePlaybackFor(converted, PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
+                app.observePlaybackFor(converted, converted.mediaProgress(4_193, 3_600_000))
+                app.setPlaybackPaused(true)
+                lostLease = loss
+                app.playbackInFront(true)
+            }
+            clock.until("replacement lease after $loss") { app.state.value.playback?.id == "lease-3" }
+            val replacement = requests.last()
+            assertEquals(JsonPrimitive(if (loss == HttpStatusCode.Gone) "chosen" else "fresh"), replacement["stream_id"])
+            assertEquals(JsonPrimitive("video"), replacement["conversion"])
+            assertEquals(JsonPrimitive(3), replacement["audio_track"])
+            assertEquals(JsonPrimitive(7), replacement["subtitle_track"])
+            assertEquals(JsonPrimitive(119.193), replacement["position"])
+            assertNull(current().retryWithVideoConversion)
+            assertTrue(app.state.value.paused)
+        }
     }
 
     @Test fun leavingDuringAnEpisodeConversionReleasesBothEpisodesAndCancelsTheRequest() {

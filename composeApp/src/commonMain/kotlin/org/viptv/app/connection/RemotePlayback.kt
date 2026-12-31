@@ -11,6 +11,7 @@ import org.viptv.app.player.GatewayEmbeddedSubtitleIdentity
 import org.viptv.app.player.EmbeddedReopenIntent
 import org.viptv.app.player.languageCode
 import org.viptv.app.player.timingReleaseToken
+import org.viptv.app.state.sourceListKey
 import org.viptv.engine.wire.SourceCandidate
 
 internal expect fun playbackClientFacts(): JsonObject
@@ -153,11 +154,12 @@ internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: L
         admission?.browser == true && admission.native == null
     val canConvertVideo = browserHls && copiedHls && !convertsVideo
 
-    suspend fun reopenWithVideoConversion(connection: RemoteConnection, source: SourceCandidate, profile: String,
+    suspend fun reopenWithVideoConversion(connection: RemoteConnection, previous: SourceCandidate, source: SourceCandidate, profile: String,
         positionMillis: Long, tracks: PlaybackTrackRestore?, stage: (String) -> Unit): RemotePlaybackLease {
         val original = requireNotNull(admission).request
         check(browserHls && (canConvertVideo || convertsVideo) && remote === connection &&
-            input.profileId == profile && original.stringField("stream_id") == source.id)
+            input.profileId == profile && original.stringField("stream_id") == previous.id &&
+            (source.id == previous.id || convertsVideo && source.sourceListKey() == previous.sourceListKey()))
         val audio = input.gatewayAudioIdentity?.takeIf { it.verifiedOutput }
         val captionsOff = tracks?.subtitlesDecided == true &&
             (tracks.subtitle == null && tracks.embedded == null || tracks.subtitle?.fromProvider == true)

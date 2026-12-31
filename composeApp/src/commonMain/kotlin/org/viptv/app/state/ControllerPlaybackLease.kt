@@ -100,15 +100,18 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
     presentedPlayback = null
     if (native != null) { nativeTorrentLost(source, native, paused, lost); return }
-    val tracks = input.providerTrackToReopen()
+    val managed = if (lease.convertsVideo) videoConversion(lease) else null
+    val tracks = if (managed != null) input.trackChoicesForRetry() else input.providerTrackToReopen()
     // Opening releases the old lease, which cancels this renewal.
     run {
         val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain, trackRestore = tracks, viewing = input.viewing)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain,
+                trackRestore = tracks, managedReopen = managed, viewing = input.viewing)
         } ?: return@run
         currentCoroutineContext().ensureActive()
         if (failure is RemoteFailure && failure.status == 401) throw failure
+        if (managed?.pendingEpisode != null && episodeRollback === managed.pendingEpisode && rollbackEpisodeSwitch(null)) return@run
         releaseRemotePlayback()
         if (desktopLocal) {
             failOpen(mutable.value.playingSource ?: source, failure, position, paused)
