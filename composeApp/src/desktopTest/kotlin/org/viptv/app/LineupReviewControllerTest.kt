@@ -170,4 +170,142 @@ class LineupReviewControllerTest {
             assertEquals(1, bodies.size)
         }
     }
+
+    @Test fun retryableRefusalKeepsTheDraftButStaleOrUnknownWritesRetireItAndUndo() {
+        for ((status, problem) in listOf(
+            HttpStatusCode.Conflict to ReviewProblem.Changed,
+            HttpStatusCode.RequestTimeout to ReviewProblem.Uncertain,
+            HttpStatusCode.BadGateway to ReviewProblem.Uncertain,
+            HttpStatusCode.OK to ReviewProblem.Uncertain,
+        )) ReviewFixture().use { fixture ->
+            with(fixture) {
+                load()
+                respondToReview = { respond("{}", HttpStatusCode.BadGateway) }
+                send(Open)
+                assertEquals(ReviewProblem.Read, review.problem)
+                respondToReview = { path -> if (path == ReviewPath) respond(gapsJson(Harbour)) else respond("{}", HttpStatusCode.BadRequest) }
+                send(Refresh)
+                send(Choose(214, "blue_1"))
+                send(Add)
+                assertEquals(ReviewProblem.Add, review.problem)
+                assertEquals(mapOf(214 to "blue_1"), review.choices)
+                val previous = review
+                respondToReview = { path -> if (path == ReviewPath) respond(gapsJson(Harbour)) else respond("""{"added":2,"undo":"batch"}""", status) }
+                send(Add)
+                assertEquals(problem, review.problem)
+                assertNull(review.snapshot)
+                assertFalse(review.canUndo)
+                assertTrue(review.choices.isEmpty())
+                send(Add)
+                send(Refresh)
+                send(Add, previous)
+                send(Add)
+                send(Undo)
+                assertEquals(2, bodies.snapshot().count { it.first.endsWith("/apply") })
+                assertEquals(3, bodies.snapshot().count { it.first == ReviewPath })
+                assertTrue(review.choices.isEmpty())
+                assertNull(review.problem)
+            }
+        }
+    }
+
+    @Test fun aConfirmedSaveSurvivesABrokenReadAndAnInvalidatedUndoCanNeverBeReplayed() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            load()
+            send(Open)
+            send(Choose(214, "blue_1"))
+            respondToReview = { path ->
+                when (path) {
+                    "$ReviewPath/apply" -> respond("""{"added":1,"undo":"once"}""")
+                    "$ReviewPath/undo" -> respond("{}", HttpStatusCode.Conflict)
+                    else -> respond("{}")
+                }
+            }
+            send(Add)
+            assertEquals(ReviewProblem.Read, review.problem)
+            assertTrue(review.canUndo)
+            send(Undo)
+            assertEquals(ReviewProblem.InvalidUndo, review.problem)
+            assertFalse(review.canUndo)
+            send(Undo)
+            assertEquals(1, bodies.snapshot().count { it.first.endsWith("/undo") })
+        }
+    }
+
+    @Test fun aReplyAfterClosingReportsOnlyInTheSameOrganizerAndCannotRestoreTheDraft() {
+        for (success in listOf(false, true)) ReviewFixture().use { fixture ->
+            with(fixture) {
+                val pending = CompletableDeferred<Unit>()
+                load()
+                send(Open)
+                send(Choose(214, "blue_1"))
+                respondToReview = {
+                    pending.await()
+                    if (success) respond("""{"added":1,"undo":"added"}""") else respond("{}", HttpStatusCode.BadRequest)
+                }
+                send(Add)
+                send(Close)
+                assertEquals(ReviewWrite.Add, review.saving)
+                assertTrue(review.choices.isEmpty())
+                send(Open)
+                clock.act { pending.complete(Unit) }
+                assertFalse(review.open)
+                assertNull(review.snapshot)
+                assertFalse(state.liveOrganize.busy)
+                assertEquals(success, review.canUndo)
+                if (success) assertEquals("Added 1 channel.", state.liveOrganize.notice)
+                else assertEquals("Could not add channels. Try again.", state.liveOrganize.error)
+                assertEquals(2, bodies.size)
+            }
+        }
+    }
+
+    @Test fun anOldConnectionCannotCommitAResultOrPublishItsUndo() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            load()
+            send(Open)
+            send(Choose(214, "green-2"))
+            val pending = CompletableDeferred<Unit>()
+            respondToReview = { pending.await(); respond("""{"added":1,"undo":"old"}""") }
+            send(Add)
+            clock.act { controller.connection = null }
+            assertNull(state.liveOrganize.review)
+            assertFalse(state.liveOrganize.busy)
+            clock.act { pending.complete(Unit) }
+            assertNull(state.liveOrganize.review)
+            assertNull(state.liveOrganize.notice)
+            assertTrue(directories.isEmpty())
+        }
+    }
+
+    @Test fun forbiddenAndUnavailableClearAllActionsAndExpiryLeavesTheOrganizer() {
+        for ((status, problem) in listOf(HttpStatusCode.Forbidden to ReviewProblem.Forbidden,
+            HttpStatusCode.NotFound to ReviewProblem.Unavailable)) ReviewFixture().use { fixture ->
+            with(fixture) {
+                load()
+                send(Open)
+                send(Choose(214, "blue_1"))
+                respondToReview = { respond("{}", status) }
+                send(Add)
+                assertEquals(problem, review.problem)
+                assertNull(review.snapshot)
+                assertTrue(review.choices.isEmpty())
+                send(Refresh)
+                send(Add)
+                assertEquals(2, bodies.size)
+                send(Close)
+                assertNull(state.liveOrganize.review)
+            }
+        }
+        ReviewFixture().use { fixture ->
+            with(fixture) {
+                load()
+                respondToReview = { respond("{}", HttpStatusCode.Unauthorized) }
+                send(Open)
+                assertNull(state.liveOrganize.review)
+                assertNull(state.selectedProfile)
+                assertEquals("Session expired. Sign in again.", state.error)
+            }
+        }
+    }
 }

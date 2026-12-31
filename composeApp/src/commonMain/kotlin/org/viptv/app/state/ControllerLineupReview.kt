@@ -1,7 +1,6 @@
 package org.viptv.app.state
 
 import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -13,12 +12,29 @@ internal sealed interface ReviewAction {
     data object ShowAll : ReviewAction
     data object Add : ReviewAction
     data object Undo : ReviewAction
+    data object Refresh : ReviewAction
     data class Choose(val number: Int, val id: String) : ReviewAction
 }
 
 internal enum class ReviewWrite { Add, Undo }
 
 internal class ReviewRequest(val write: ReviewWrite? = null)
+
+internal enum class ReviewProblem(val message: String) {
+    Read("Could not load missing channels."),
+    Add("Could not add channels. Try again."),
+    Undo("Could not undo the last addition. Try again."),
+    Changed("The lineup changed. Review it again."),
+    InvalidUndo("This addition can’t be undone."),
+    Uncertain("Could not confirm the change. Refresh to check your lineup."),
+    Unavailable("Channel review is unavailable."),
+    Forbidden("You don’t have permission to change this lineup.");
+
+    val refused get() = this == Forbidden || this == Unavailable
+    val refresh get() = this == Changed || this == InvalidUndo || this == Uncertain
+}
+
+internal fun channelCount(count: Int) = if (count == 1) "1 channel" else "$count channels"
 
 @Immutable
 data class LineupReview internal constructor(
@@ -31,11 +47,14 @@ data class LineupReview internal constructor(
     internal val request: ReviewRequest? = null,
     internal val addition: LineupAddition? = null,
     internal val removed: Int? = null,
+    internal val problem: ReviewProblem? = null,
 ) {
     internal val saving get() = request?.write
     internal val canUndo get() = choices.isEmpty() && addition != null && request == null
 
-    internal fun dismissed() = copy(open = false, snapshot = null, choices = emptyMap(), showAll = false,
+    internal val result: String? get() = addition?.let { "Added ${channelCount(it.added)}." } ?: removed?.let { "Removed ${channelCount(it)}." }
+
+    internal fun dismissed() = copy(open = false, snapshot = null, choices = emptyMap(), showAll = false, problem = null,
         request = request?.takeIf { it.write != null })
 
     override fun toString() = "LineupReview(open=$open, checked=${choices.size})"
@@ -44,7 +63,7 @@ data class LineupReview internal constructor(
         if (snapshot?.offers(number, id) != true) return this
         val checked = choices[number]
         if (checked == null && choices.size >= MaxGapChoices) return this
-        return copy(choices = if (checked == id) choices - number else choices + (number to id))
+        return copy(choices = if (checked == id) choices - number else choices + (number to id), problem = null)
     }
 }
 
@@ -79,10 +98,14 @@ internal fun ApplicationController.lineupReview(shown: LineupReview, action: Rev
     if (state.liveOrganize.review !== shown || !state.canReview || !state.liveOrganize.settings.reviewable ||
         state.selectedProfile != shown.profile || remote.accountAccessEpoch != shown.accessEpoch) return
     if (!shown.open && action != ReviewAction.Open) return
-    if (action != ReviewAction.Close && (state.liveOrganize.busy || shown.request != null)) return
+    if (action != ReviewAction.Close && (state.liveOrganize.busy || shown.request != null || shown.problem?.refused == true)) return
     when (action) {
         ReviewAction.Open -> if (!shown.open) readLineupGaps(remote, shown)
-        ReviewAction.Close -> setReview(shown, shown.dismissed())
+        ReviewAction.Close -> setReview(shown, shown.dismissed().takeUnless { shown.problem?.refused == true })
+        ReviewAction.Refresh -> if (shown.problem == ReviewProblem.Read || shown.problem?.refresh == true) {
+            readLineupGaps(remote, shown)
+            if (shown.problem.refresh && state.screen == Screen.Live) refreshLive()
+        }
         ReviewAction.Add -> if (shown.choices.isNotEmpty() && shown.snapshot != null) saveGaps(remote, shown, ReviewWrite.Add)
         ReviewAction.Undo -> if (shown.canUndo) saveGaps(remote, shown, ReviewWrite.Undo)
         ReviewAction.ShowAll -> if (shown.snapshot != null) setReview(shown, shown.copy(showAll = !shown.showAll))
@@ -90,19 +113,28 @@ internal fun ApplicationController.lineupReview(shown: LineupReview, action: Rev
     }
 }
 
-private fun ApplicationController.setReview(expected: LineupReview, next: LineupReview) = updateState {
-    if (it.liveOrganize.review !== expected) it else it.copy(liveOrganize = it.liveOrganize.copy(
-        review = next, busy = next.saving != null || expected.saving == null && it.liveOrganize.busy))
+private fun ApplicationController.setReview(expected: LineupReview, next: LineupReview?) = updateState {
+    val organizer = it.liveOrganize
+    if (organizer.review !== expected) return@updateState it
+    val finishedOffPanel = !expected.open && expected.saving != null && next?.saving == null
+    it.copy(liveOrganize = organizer.copy(
+        review = next, busy = next?.saving != null || expected.saving == null && organizer.busy,
+        error = if (finishedOffPanel) next?.problem?.message else organizer.error,
+        notice = if (finishedOffPanel) next?.result?.takeIf { next.problem == null } else organizer.notice,
+    ))
 }
 
 private fun ApplicationController.readLineupGaps(remote: RemoteConnection, shown: LineupReview) {
-    val pending = shown.copy(open = true, request = ReviewRequest())
+    val pending = shown.copy(open = true, request = ReviewRequest(), problem = null)
     setReview(shown, pending)
     scope.launch {
         if (mutable.value.liveOrganize.review !== pending) return@launch
         val snapshot = try { remote.lineupGaps() }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+        catch (error: Throwable) {
+            currentCoroutineContext().ensureActive()
+            if (mutable.value.liveOrganize.review === pending) failReview(remote, pending, error)
+            return@launch
+        }
         if (connection === remote && mutable.value.selectedProfile == shown.profile && remote.accountAccessEpoch == shown.accessEpoch)
             setReview(pending, pending.copy(snapshot = snapshot, request = null))
     }
@@ -110,7 +142,7 @@ private fun ApplicationController.readLineupGaps(remote: RemoteConnection, shown
 
 private fun ApplicationController.saveGaps(remote: RemoteConnection, shown: LineupReview, write: ReviewWrite) {
     val request = ReviewRequest(write)
-    setReview(shown, shown.copy(request = request))
+    setReview(shown, shown.copy(request = request, problem = null))
     fun current() = mutable.value.liveOrganize.review?.takeIf {
         it.request === request && connection === remote && remote.accountAccessEpoch == it.accessEpoch &&
             mutable.value.selectedProfile == it.profile && mutable.value.canReview
@@ -128,9 +160,9 @@ private fun ApplicationController.saveGaps(remote: RemoteConnection, shown: Line
                     current()?.copy(addition = null, removed = count)
                 }
             }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) {
-            current()?.let { setReview(it, it.copy(request = null)) }
+        } catch (error: Throwable) {
+            currentCoroutineContext().ensureActive()
+            current()?.let { failReview(remote, it, error) }
             return@launch
         }
         val completed = saved?.copy(request = null, choices = emptyMap(), snapshot = null) ?: return@launch
@@ -138,4 +170,24 @@ private fun ApplicationController.saveGaps(remote: RemoteConnection, shown: Line
         if (completed.open) readLineupGaps(remote, completed)
         if (mutable.value.screen == Screen.Live) refreshLive()
     }
+}
+
+private fun ApplicationController.failReview(remote: RemoteConnection, shown: LineupReview, error: Throwable) {
+    if (connection !== remote || remote.accountAccessEpoch != shown.accessEpoch || mutable.value.selectedProfile != shown.profile) return
+    val failure = error as? RemoteFailure
+    if (failure?.sessionExpired == true) return expireSession(remote, null)
+    val problem = when (failure?.status) {
+        403 -> ReviewProblem.Forbidden
+        404 -> ReviewProblem.Unavailable
+        409 -> if (shown.saving == ReviewWrite.Undo) ReviewProblem.InvalidUndo else ReviewProblem.Changed
+        400, 401, 429 -> when (shown.saving) {
+            ReviewWrite.Add -> ReviewProblem.Add
+            ReviewWrite.Undo -> ReviewProblem.Undo
+            null -> ReviewProblem.Read
+        }
+        else -> if (shown.saving == null) ReviewProblem.Read else ReviewProblem.Uncertain
+    }
+    val settled = shown.copy(request = null, problem = problem)
+    setReview(shown, if (problem.refused || problem.refresh)
+        settled.copy(snapshot = null, choices = emptyMap(), addition = null, removed = null, showAll = false) else settled)
 }
