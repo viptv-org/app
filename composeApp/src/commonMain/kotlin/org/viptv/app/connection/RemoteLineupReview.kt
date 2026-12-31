@@ -89,7 +89,7 @@ internal suspend fun RemoteConnection.lineupGaps(): LineupGaps = runWorker {
                     "platform" -> MatchEvidence.Platform
                     else -> invalid()
                 }
-                GapChoice(id, row.label("source"), row.label("stream"), evidence, row.flag("listing_now"))
+                GapChoice(id, row.providerLabel("source"), row.providerLabel("stream"), evidence, row.flag("listing_now"))
             })
     })
 }
@@ -114,6 +114,25 @@ private fun JsonObject.station(number: Int): String {
     val name = text("name")
     if (number == 1013 && name == "JusticeCentral.TV" || number == 1515 && name == "Pets.TV") return name
     return label("name")
+}
+
+private val privateWord = Regex(
+    """(?:^|[^a-z0-9])(?:password|passwd|username|user|pwd|auth|authorization|token|bearer|secret|apikey|https?|ftp|localhost)(?:[^a-z0-9]|$)""" +
+        """|(?:^|[^a-z0-9])(?:u|p|key)\s*:"""
+)
+private val privateMarkers = listOf("apikey", "username", "password", "passwd", "login:", "pass:", "token:", "secret:", "xtream:")
+
+private fun JsonObject.providerLabel(key: String): String {
+    val value = label(key)
+    val lower = value.lowercase()
+    if (lower.any { it in "?=%" } || "::" in lower || privateWord.containsMatchIn(lower)) invalid()
+    val compact = lower.filterNot { it == ' ' || it == '_' || it == '-' }
+    if (privateMarkers.any(compact::contains)) invalid()
+    for (token in lower.removePrefix("us:*").split(' ')) {
+        val word = token.trimEnd('.', ':')
+        if ('.' in word || ':' in word || '/' in word && word != "20/20") invalid()
+    }
+    return value
 }
 
 private fun JsonObject.label(key: String): String {

@@ -165,4 +165,24 @@ class RemoteLineupReviewTest {
             server.stop(0)
         }
     }
+
+    @Test fun addressFragmentsCannotSlipIntoAVisibleSourceOrStream() = ControllerClock().use { clock ->
+        var response = gapsJson(Harbour)
+        val remote = RemoteConnection("https://watch.example", LineupReviewStore, clock.server { respond(response) })
+        try {
+            for (label in listOf("relay:8080", "[::1]", "http:invalid", "user=example", "key=sample",
+                "API Key: sample", "Login: viewer", "U: sample", "P a s s : sample", "data/field", "name%40host")) {
+                response = gapsJson(Harbour.replace("Blue", label))
+                assertFailsWith<RemoteFailure>(label) { clock.act { remote.lineupGaps() } }
+                response = gapsJson(Harbour.replace("HBR News", label))
+                assertFailsWith<RemoteFailure>(label) { clock.act { remote.lineupGaps() } }
+            }
+            for (label in listOf("US: Harbour News HD", "US:*Harbour News HD", "20/20", "US | Harbour News")) {
+                response = gapsJson(Harbour.replace("HBR News", label))
+                assertEquals(label, clock.act { remote.lineupGaps() }.gaps.single().choices.last().stream)
+            }
+        } finally {
+            remote.close()
+        }
+    }
 }

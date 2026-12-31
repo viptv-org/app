@@ -10,9 +10,10 @@ actual fun platformClient() = HttpClient(OkHttp) {
     engine {
         addInterceptor { chain ->
             val request = chain.request()
+            if (request.method != "POST") return@addInterceptor chain.proceed(request)
             val path = request.url.encodedPath
             val body = request.body
-            if (request.method != "POST" || body == null || path != AddLineupGapsPath && path != UndoLineupGapsPath) chain.proceed(request)
+            if (body == null || path != AddLineupGapsPath && path != UndoLineupGapsPath) chain.proceed(request)
             else chain.proceed(request.newBuilder().post(object : RequestBody() {
                 override fun isOneShot() = true
                 override fun contentLength() = body.contentLength()
