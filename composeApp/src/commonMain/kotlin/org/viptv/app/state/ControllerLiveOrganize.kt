@@ -35,6 +35,7 @@ private fun ApplicationController.runLiveOrganize(
     form: MutationTarget? = null,
     block: suspend (RemoteConnection) -> Unit,
 ) {
+    if (mutable.value.liveOrganize.review?.saving != null) return
     val remote = try { liveOrganizeRemote() } catch (error: Exception) {
         updateState { it.copy(liveOrganize = it.liveOrganize.copy(busy = false, error = failureMessage(error))) }
         return

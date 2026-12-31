@@ -85,4 +85,89 @@ class LineupReviewControllerTest {
             }
         }
     }
+
+    @Test fun onlyTheLatestCommittedAdditionCanBeUndoneWithoutChangingGuideFilters() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            var added = 0
+            val gate = CompletableDeferred<Unit>()
+            val second = Harbour.replace("214", "217").replace("blue_1", "b2").replace("green-2", "g2")
+            respondToReview = { path ->
+                when (path) {
+                    "$ReviewPath/apply" -> {
+                        gate.await()
+                        respond("""{"added":1,"undo":"undo_${++added}"}""")
+                    }
+                    "$ReviewPath/undo" -> {
+                        added--
+                        respond("""{"removed":1}""")
+                    }
+                    else -> respond(when (added) {
+                        0 -> gapsJson(Harbour, second)
+                        1 -> gapsJson(second)
+                        else -> gapsJson()
+                    })
+                }
+            }
+            val query = state.liveQuery
+            load()
+            send(Open)
+            send(Add)
+            send(Choose(214, "green-2"))
+            val chosen = review
+            send(Add)
+            assertEquals(ReviewWrite.Add, review.saving)
+            send(Add)
+            send(Choose(214, "blue_1"))
+            send(Add, chosen)
+            assertEquals(mapOf(214 to "green-2"), review.choices)
+            clock.act { gate.complete(Unit) }
+            assertTrue(review.choices.isEmpty())
+            assertEquals(1, review.addition?.added)
+            assertTrue(review.canUndo)
+            send(Choose(217, "b2"))
+            assertFalse(review.canUndo)
+            send(Undo)
+            send(Choose(217, "b2"))
+            assertTrue(review.canUndo)
+            send(Choose(217, "g2"))
+            send(Add)
+            assertTrue(review.snapshot!!.gaps.isEmpty())
+            send(Close)
+            send(Open)
+            assertTrue(review.canUndo)
+            send(Undo)
+            assertEquals(1, review.removed)
+            assertFalse(review.canUndo)
+            assertEquals(217, review.snapshot!!.gaps.single().number)
+            send(Undo)
+            assertEquals(1, added)
+            val writes = bodies.snapshot().filter { it.first != ReviewPath }
+            assertEquals(listOf("$ReviewPath/apply", "$ReviewPath/apply", "$ReviewPath/undo"), writes.map { it.first })
+            assertEquals("""{"lineup_id":"US_Combined","undo":"undo_2"}""", writes.last().second)
+            assertEquals(3, directories.size)
+            assertTrue(directories.all { "connection_id=example" in it && "group_id=local" in it && "search=Harbour" in it })
+            assertEquals(query, state.liveQuery)
+            assertTrue(state.liveFavoritesOnly)
+            assertEquals(setOf("unchanged"), state.liveFavorites)
+        }
+    }
+
+    @Test fun theLimitStillAllowsReplacingOrClearingAnyOfTheFiftyChoices() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            val groups = (1..463).map { n -> Harbour.replace("214", "$n").replace("blue_1", "b$n").replace("green-2", "g$n") }
+            respondToReview = { respond(gapsJson(*groups.toTypedArray())) }
+            load()
+            send(Open)
+            for (n in 1..51) send(Choose(n, "b$n"))
+            assertEquals(50, review.choices.size)
+            assertNull(review.choices[51])
+            send(Choose(1, "g1"))
+            assertEquals("g1", review.choices[1])
+            send(Choose(1, "g1"))
+            send(Choose(463, "b463"))
+            assertEquals("b463", review.choices[463])
+            assertEquals(50, review.choices.size)
+            assertEquals(1, bodies.size)
+        }
+    }
 }
