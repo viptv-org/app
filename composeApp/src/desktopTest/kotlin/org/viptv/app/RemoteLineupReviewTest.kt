@@ -49,4 +49,34 @@ class RemoteLineupReviewTest {
             remote.close()
         }
     }
+
+    @Test fun invalidOrAmbiguousSnapshotsCannotBecomeActionable() = ControllerClock().use { clock ->
+        var response = gapsJson()
+        val remote = RemoteConnection("https://watch.example", LineupReviewStore, clock.server { respond(response) })
+        try {
+            assertTrue(clock.act { remote.lineupGaps() }.gaps.isEmpty())
+            fun bad(json: String) {
+                response = json
+                assertFailsWith<RemoteFailure> { clock.act { remote.lineupGaps() } }
+            }
+            val valid = gapsJson(Harbour)
+            for ((field, invalid) in listOf(
+                "US_Combined" to "other", "snapshot_1" to "", "blue_1" to "x".repeat(129),
+                "green-2" to "blue_1", "blue_1" to "a/b", "Harbour News HD" to "a".repeat(161),
+                "Local" to "   ", "Harbour News" to "https://invalid.example", "Green" to "invalid.example:8080",
+                "Blue" to "192.0.2.1", "Blue" to "username=example", "Blue" to "xtream:45",
+                "HBR News" to "Two\\nLines", "HBR News" to "Bidi\\u202E", "HBR News" to "Hidden\\u0000",
+                "alias" to "fuzzy", "214" to "0", "214" to "\"214\"", "true" to "\"true\"",
+                "false" to "null", "\"source\":\"Green\"," to "", "choices" to "options",
+            )) bad(valid.replace(field, invalid))
+            bad(gapsJson(Harbour, Harbour))
+            bad(gapsJson(Orchard, Harbour))
+            bad(gapsJson(*(1..464).map { Orchard.replace("215", it.toString()) }.toTypedArray()))
+            bad(gapsJson(Harbour.replace("$Blue,$Green", (1..9).joinToString(",") { Blue.replace("blue_1", "s$it") })))
+            response = gapsJson(Harbour.replace("alias", "platform").replace("Blue", "📺".repeat(160)))
+            assertEquals(MatchEvidence.Platform, clock.act { remote.lineupGaps() }.gaps.single().choices.last().evidence)
+        } finally {
+            remote.close()
+        }
+    }
 }

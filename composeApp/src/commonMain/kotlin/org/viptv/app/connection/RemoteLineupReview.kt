@@ -35,25 +35,54 @@ internal class LineupGaps(val revision: String, val gaps: List<LineupGap>)
 internal suspend fun RemoteConnection.lineupGaps(): LineupGaps = runWorker {
     val result = call(GapsPath, HttpMethod.Post, buildJsonObject { put("lineup_id", ReviewLineupId) }).record()
     if (result.text("lineup_id") != ReviewLineupId) invalid()
-    LineupGaps(result.text("revision"), result.rows("gaps").map { element ->
+    var previous = 0
+    val seen = mutableSetOf<String>()
+    LineupGaps(result.token("revision"), result.rows("gaps", 463).map { element ->
         val gap = element.record()
-        LineupGap(gap.number("number"), gap.text("name"), gap.text("category"), gap.flag("conflict"),
-            gap.rows("choices").map { choice ->
+        val number = gap.number("number")
+        if (number <= previous) invalid()
+        previous = number
+        LineupGap(number, gap.label("name"), gap.label("category"), gap.flag("conflict"),
+            gap.rows("choices", 8).map { choice ->
                 val row = choice.record()
+                val id = row.token("id")
+                if (!seen.add(id)) invalid()
                 val evidence = when (row.text("evidence")) {
                     "name" -> MatchEvidence.Name
                     "alias" -> MatchEvidence.Alias
                     "platform" -> MatchEvidence.Platform
                     else -> invalid()
                 }
-                GapChoice(row.text("id"), row.text("source"), row.text("stream"), evidence, row.flag("listing_now"))
+                GapChoice(id, row.label("source"), row.label("stream"), evidence, row.flag("listing_now"))
             })
     })
 }
 
 private fun invalid(): Nothing = throw RemoteFailure(502, "Invalid lineup review.")
 private fun JsonElement.record() = this as? JsonObject ?: invalid()
-private fun JsonObject.rows(key: String) = this[key] as? JsonArray ?: invalid()
+private fun JsonObject.rows(key: String, max: Int) = (this[key] as? JsonArray)?.takeIf { it.size <= max } ?: invalid()
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
 private fun JsonObject.flag(key: String) = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: invalid()
 private fun JsonObject.number(key: String) = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: invalid()
+
+private val opaque = Regex("[A-Za-z0-9_-]{1,128}")
+private fun JsonObject.token(key: String) = text(key).takeIf(opaque::matches) ?: invalid()
+
+private val unsafeLabel = Regex(
+    """//|\\|@|\b(?:user(?:name)?|pass(?:word)?|pwd|token|secret|api[_-]?key|auth(?:orization)?|xtream)\s*[:=]""" +
+        """|\bbearer\s+|\blocalhost\b|\b[\w-]+\.[a-z]{2,}\b|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-f0-9]*:){3,}""",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun JsonObject.label(key: String): String {
+    val value = text(key)
+    if (value.length > 320 || value.isBlank() || unsafeLabel.containsMatchIn(value)) invalid()
+    var points = 0
+    var index = 0
+    while (index < value.length) {
+        val char = value[index++]
+        if (++points > 160 || char.isISOControl() || char.category == CharCategory.FORMAT || char == '\u2028' || char == '\u2029') invalid()
+        if (char.isLowSurrogate() || char.isHighSurrogate() && value.getOrNull(index++)?.isLowSurrogate() != true) invalid()
+    }
+    return value
+}
