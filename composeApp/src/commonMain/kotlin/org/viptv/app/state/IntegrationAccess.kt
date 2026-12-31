@@ -2,7 +2,7 @@ package org.viptv.app.state
 
 import org.viptv.app.connection.AccountAccess
 
-private val ApplicationState.integrationParentBlocked: Boolean
+internal val ApplicationState.integrationParentBlocked: Boolean
     get() {
         val management = profileManagement ?: parentSettings
         val parent = management?.parent

@@ -21,6 +21,7 @@ data class LiveOrganizeState(
     val busy: Boolean = false,
     val notice: String? = null,
     val error: String? = null,
+    val review: LineupReview? = null,
 ) {
     internal val unreadHealth: PartRead? get() = healthRead.takeIf { healthStatus == null }
     internal val refreshedHealth: PartRead? get() = healthRead.takeIf { healthStatus != null }
@@ -101,6 +102,8 @@ private suspend fun ApplicationController.refreshLiveAfterOrganize(clearConnecti
 
 fun ApplicationController.loadLiveOrganize() {
     pollLiveHealth()
+    val profile = mutable.value.selectedProfile
+    val epoch = connection?.accountAccessEpoch
     runLiveOrganize { remote ->
         val settingsBeforeLoad = mutable.value.liveOrganize.settings
         val (settings, categories, lineups) = coroutineScope {
@@ -109,11 +112,13 @@ fun ApplicationController.loadLiveOrganize() {
             val lineupsJob = async { remote.liveLineups() }
             LiveOrganizeSnapshot(settingsJob.await(), categoriesJob.await(), lineupsJob.await())
         }
-        if (connection === remote) {
+        if (connection === remote && remote.accountAccessEpoch == epoch && mutable.value.selectedProfile == profile) {
             updateState { next ->
+                val saved = if (next.liveOrganize.settings === settingsBeforeLoad) settings else next.liveOrganize.settings
                 next.copy(
                     liveOrganize = next.liveOrganize.copy(
-                        settings = if (next.liveOrganize.settings === settingsBeforeLoad) settings else next.liveOrganize.settings,
+                        settings = saved,
+                        review = next.lineupReviewOffer(remote, saved, lineups.gapReview),
                         categories = categories,
                         presets = lineups.presets,
                         customCategories = lineups.customCategories,
