@@ -9,11 +9,13 @@ import org.viptv.app.player.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
+import kotlin.time.Duration.Companion.seconds
 
 class WebHlsRecoveryTest {
     private val source = SourceCandidate("chosen", "addon:1", "Chosen")
     private val other = SourceCandidate("other", "addon:2", "Other")
     private val movie = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "addon:1", title = "Movie", badges = emptyList())
+    private enum class Conversion { Encode, Refuse, Starting, Copy }
 
     private inner class Browser(platform: ClientPlatform) {
         val fixture = LocalSetupFixture()
@@ -26,23 +28,32 @@ class WebHlsRecoveryTest {
         var format = "hls"
         var live = false
         var cast = false
+        var conversion = Conversion.Encode
         private val client = clock.server { request ->
             val path = request.url.encodedPath
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
             val payload = if (path == "/api/playback" && request.method == HttpMethod.Post) {
                 val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                 requests += body
                 val id = "lease-${requests.size}"
                 calls += "open $id"
                 val start = if (body.getValue("resume").jsonPrimitive.boolean) 115.0 else body.getValue("position").jsonPrimitive.double
-                val mode = if ("conversion" in body) "encode" else videoMode
+                val mode = if ("conversion" !in body) videoMode else when (conversion) {
+                    Conversion.Encode -> "encode"
+                    Conversion.Copy -> "copy"
+                    Conversion.Refuse -> return@server respond("""{"error":"Unsupported","error_code":"delivery_unsupported"}""", HttpStatusCode.NotAcceptable, json)
+                    Conversion.Starting -> return@server respond("""{"id":"$id","status":"starting"}""", headers = json)
+                }
                 """{"id":"$id","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/media/$id/token/index.m3u8",
                     "format":"$format","mode":"$deliveryMode","video_mode":"$mode","audio_mode":"copy","live":$live,
                     "position":0,"timeline_offset_seconds":$start,"duration":3600$tracks}}"""
+            } else if (request.method == HttpMethod.Get && path == "/api/playback/lease-2") {
+                """{"id":"lease-2","status":"starting"}"""
             } else {
                 if (request.method == HttpMethod.Delete) calls += "close $path"
                 "{}"
             }
-            respond(payload, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            respond(payload, headers = json)
         }
         val app = ApplicationController(clock.scope, fixture.store, playbackPlatform = platform).apply {
             connection = RemoteConnection("https://watch.example", fixture.store, client, browserMode = true)
@@ -56,6 +67,10 @@ class WebHlsRecoveryTest {
                 sources = listOf(source, other), preferences = PreferencesSnapshot())
         }
         fun current() = assertNotNull(app.state.value.playback)
+        fun playBestMatch() = clock.act {
+            val rows = listOf(source, other)
+            app.startBestMatch(RankedSources(rows, interimSourceGroups(rows)), source)
+        }
     }
 
     private fun browser(platform: ClientPlatform = ClientPlatform.Web, test: Browser.() -> Unit) {
@@ -143,5 +158,50 @@ class WebHlsRecoveryTest {
         assertEquals(episode, app.state.value.sourceTitle)
         assertEquals(source, app.state.value.playingSource)
         assertNull(app.state.value.fallbackNotice)
+    }
+
+    @Test fun aRefusedOrTimedOutConversionGoesBackToOrdinaryBestMatchFallback() {
+        for (failure in listOf(Conversion.Refuse, Conversion.Starting)) browser {
+            conversion = failure
+            playBestMatch()
+            clock.act { assertNotNull(current().retryWithVideoConversion).invoke() }
+            clock.until("next source after $failure", 65.seconds) { app.state.value.playback?.id == "lease-3" }
+            assertEquals(other, app.state.value.playingSource)
+            assertEquals(listOf("chosen", "chosen", "other"), requests.map { it.getValue("stream_id").jsonPrimitive.content })
+            assertEquals(listOf(null, JsonPrimitive("video"), null), requests.map { it["conversion"] })
+            if (failure == Conversion.Starting) assertTrue("close /api/playback/lease-2" in calls)
+        }
+    }
+
+    @Test fun switchingOrClosingDuringConversionReleasesThePendingLeaseAndIgnoresOldErrors() {
+        for (switch in listOf(true, false)) browser {
+            conversion = Conversion.Starting
+            clock.act { app.playSource(source) }
+            val retry = assertNotNull(current().retryWithVideoConversion)
+            clock.act { retry(); retry() }
+            assertEquals(2, requests.size)
+            clock.act { if (switch) app.playSource(other) else app.closePlayer() }
+            clock.act { retry() }
+            assertTrue("close /api/playback/lease-2" in calls)
+            assertEquals(1, requests.count { "conversion" in it })
+            if (switch) {
+                assertEquals("lease-3", current().id)
+                assertEquals(other, app.state.value.playingSource)
+            } else assertNull(app.state.value.playback)
+            assertNull(app.state.value.playbackFailure)
+        }
+    }
+
+    @Test fun aServerThatReturnsAnotherCopyCannotCauseAConversionLoop() = browser {
+        conversion = Conversion.Copy
+        playBestMatch()
+        val retry = assertNotNull(current().retryWithVideoConversion)
+        clock.act { retry() }
+        assertEquals(source, app.state.value.playingSource)
+        assertNull(current().retryWithVideoConversion)
+        clock.act { retry(); app.observePlaybackFor(current(), PlayerFact.Failed) }
+        clock.until("ordinary fallback") { app.state.value.playback?.id == "lease-3" }
+        assertEquals(other, app.state.value.playingSource)
+        assertEquals(1, requests.count { "conversion" in it })
     }
 }

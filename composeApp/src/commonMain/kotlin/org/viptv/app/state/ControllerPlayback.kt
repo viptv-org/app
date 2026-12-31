@@ -63,7 +63,8 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         }
         catch (error: Exception) {
             val native = nativeRetry != null || error is NativeTorrentFailure
-            if (error is CancellationException && (error !is TimeoutCancellationException || !native && !desktopLocalPlayback(source))) throw error
+            if (error is CancellationException && (error !is TimeoutCancellationException ||
+                !native && managedReopen?.convertVideo != true && !desktopLocalPlayback(source))) throw error
             currentCoroutineContext().ensureActive()
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true && !native &&

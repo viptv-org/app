@@ -64,6 +64,23 @@ class BrowserHlsErrorsTest {
             assertEquals(1, probeCount(probe))
         } finally { errors.close(); releaseProbe(probe) }
     }
+
+    @Test fun closingNativePlaybackCancelsTheCheckAndUnmanagedMediaNeverStartsOne() {
+        val probe = interceptPlaylist(index, refusal)
+        try {
+            val direct = BrowserHlsErrors(PlaybackInput("direct", index)) {}
+            direct.mediaFailed(4)
+            direct.close()
+            assertEquals(0, probeCount(probe))
+            val input = PlaybackInput("id", index)
+            input.retryWithVideoConversion = { fail("A closed input cannot retry") }
+            val errors = BrowserHlsErrors(input) { fail("A closed input cannot report failure") }
+            errors.mediaFailed(2)
+            errors.close()
+            assertEquals(1, probeCount(probe))
+            assertTrue(probeAborted(probe))
+        } finally { releaseProbe(probe) }
+    }
 }
 
 @JsFun("""() => ({on(_, listener) {this.listener = listener;}, off(_, listener) {if(this.listener === listener) this.listener = null;}})""")
@@ -82,6 +99,7 @@ private external fun signal(hls: Hls, fatal: Boolean, details: String, url: Stri
  const probe = {original: globalThis.fetch, calls: 0};
  globalThis.fetch = (url, options) => {
    probe.calls++;
+   probe.signal = options.signal;
    if (url !== expected || options.credentials !== 'omit' || options.redirect !== 'error' ||
        options.referrerPolicy !== 'no-referrer' || !options.signal) return Promise.reject();
    return Promise.resolve({url, status: 406, json: () => Promise.resolve(JSON.parse(body))});
@@ -92,6 +110,9 @@ private external fun interceptPlaylist(expected: String, body: String): JsAny
 
 @JsFun("""probe => probe.calls""")
 private external fun probeCount(probe: JsAny): Int
+
+@JsFun("""probe => probe.signal?.aborted === true""")
+private external fun probeAborted(probe: JsAny): Boolean
 
 @JsFun("""probe => {globalThis.fetch = probe.original;}""")
 private external fun releaseProbe(probe: JsAny)
