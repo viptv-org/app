@@ -185,4 +185,23 @@ class RemoteLineupReviewTest {
             remote.close()
         }
     }
+
+    @Test fun matchingDisplayLabelsWithDifferentIdsHideAllAmbiguousChoicesForThatNumber() = ControllerClock().use { clock ->
+        val duplicate = Green.replace("green-2", "alternate").replace("Green", " blue ")
+            .replace("HBR News", "Harbour   NEWS HD")
+        val conflict = Harbour.replace("$Blue,$Green", "$Blue,$Green,$duplicate")
+        val others = Harbour.replace("214", "217").replace("blue_1", "other-1").replace("green-2", "other-2")
+        val remote = RemoteConnection("https://watch.example", LineupReviewStore, clock.server { respond(gapsJson(conflict, others)) })
+        try {
+            val snapshot = clock.act { remote.lineupGaps() }
+            assertTrue(snapshot.gaps.first().conflict)
+            assertEquals(listOf("green-2"), snapshot.gaps.first().choices.map { it.id })
+            assertFalse(snapshot.offers(214, "blue_1"))
+            assertFalse(snapshot.offers(214, "alternate"))
+            assertEquals(listOf("other-1", "other-2"), snapshot.gaps.last().choices.map { it.id })
+            assertFalse(snapshot.gaps.last().conflict)
+        } finally {
+            remote.close()
+        }
+    }
 }

@@ -78,21 +78,30 @@ internal suspend fun RemoteConnection.lineupGaps(): LineupGaps = runWorker {
         val number = gap.number("number")
         if (number <= previous) invalid()
         previous = number
-        LineupGap(number, gap.station(number), gap.label("category"), gap.flag("conflict"),
-            gap.rows("choices", 8).map { choice ->
-                val row = choice.record()
-                val id = row.token("id")
-                if (!seen.add(id)) invalid()
-                val evidence = when (row.text("evidence")) {
-                    "name" -> MatchEvidence.Name
-                    "alias" -> MatchEvidence.Alias
-                    "platform" -> MatchEvidence.Platform
-                    else -> invalid()
-                }
-                GapChoice(id, row.providerLabel("source"), row.providerLabel("stream"), evidence, row.flag("listing_now"))
-            })
+        val choices = gap.rows("choices", 8).map { choice ->
+            val row = choice.record()
+            val id = row.token("id")
+            if (!seen.add(id)) invalid()
+            val evidence = when (row.text("evidence")) {
+                "name" -> MatchEvidence.Name
+                "alias" -> MatchEvidence.Alias
+                "platform" -> MatchEvidence.Platform
+                else -> invalid()
+            }
+            GapChoice(id, row.providerLabel("source"), row.providerLabel("stream"), evidence, row.flag("listing_now"))
+        }
+        val distinct = if (choices.size < 2) choices else choices.groupBy { it.source.labelKey() to it.stream.labelKey() }
+            .values.mapNotNull { it.singleOrNull() }
+        LineupGap(number, gap.station(number), gap.label("category"), gap.flag("conflict") || distinct.size != choices.size, distinct)
     })
 }
+
+private fun String.labelKey() = buildString {
+    for (char in this@labelKey.trim()) {
+        if (!char.isWhitespace()) append(char)
+        else if (lastOrNull() != ' ') append(' ')
+    }
+}.lowercase()
 
 private fun invalid(): Nothing = throw RemoteFailure(502, "Invalid lineup review.")
 private fun JsonElement.record() = this as? JsonObject ?: invalid()
