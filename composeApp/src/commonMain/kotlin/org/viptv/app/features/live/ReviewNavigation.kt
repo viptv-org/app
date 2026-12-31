@@ -15,6 +15,7 @@ import org.viptv.app.components.*
 import org.viptv.app.state.LineupReview
 import org.viptv.app.state.ReviewAction
 import org.viptv.app.state.ReviewProblem
+import org.viptv.app.state.ReviewWrite
 
 internal sealed interface ReviewStop {
     data object Close : ReviewStop
@@ -25,10 +26,11 @@ internal sealed interface ReviewStop {
     data object Add : ReviewStop
 }
 
-internal class ReviewOrder(review: LineupReview, val count: Int, val filter: Boolean, val compact: Boolean) {
+internal class ReviewOrder(review: LineupReview, val count: Int, hasFilter: Boolean, val compact: Boolean) {
+    val filter = hasFilter && review.request == null
     private val before = buildList {
         add(ReviewStop.Close)
-        if (review.addition != null && review.choices.isEmpty()) add(ReviewStop.Undo)
+        if (review.canUndo || review.saving == ReviewWrite.Undo) add(ReviewStop.Undo)
         if (review.problem == ReviewProblem.Read || review.problem?.refresh == true) add(ReviewStop.Retry)
         if (filter) add(ReviewStop.Filter)
     }

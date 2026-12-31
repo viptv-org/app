@@ -403,4 +403,31 @@ class LineupReviewUiTest {
             }
         }
     }
+
+    @Test fun tvCanPassTheDisabledFilterAndGetBackToCloseWhileAdding() {
+        Organizer(true, 1280, 720).use { ui ->
+            with(ui) {
+                open()
+                key(Key.DirectionDown)
+                key(Key.DirectionDown)
+                key(Key.DirectionCenter)
+                key(Key.DirectionRight)
+                val finish = CompletableDeferred<Unit>()
+                fixture.respondToReview = { finish.await(); respond("{}", HttpStatusCode.BadRequest) }
+                key(Key.DirectionCenter)
+                until("pending Add") { focused() == "Adding…" }
+                key(Key.Tab)
+                assertEquals("Close", focused())
+                key(Key.DirectionDown)
+                until("the first source below the disabled filter") { focused()?.contains("Harbour News HD") == true }
+                key(Key.DirectionLeft)
+                assertEquals("Close", focused())
+                key(Key.Escape)
+                until("only the review dismissed") { !fixture.review.open }
+                fixture.clock.act { finish.complete(Unit) }
+                assertEquals(0, exits)
+                assertEquals(2, fixture.bodies.size)
+            }
+        }
+    }
 }

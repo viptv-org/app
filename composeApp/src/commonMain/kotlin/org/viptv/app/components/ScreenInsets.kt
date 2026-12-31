@@ -99,9 +99,13 @@ internal expect val EdgeToEdgeDrawerProperties: PopupProperties
 @Composable
 internal expect fun FillDrawerWindow()
 
+@Composable
+internal fun DrawerPopup(dismiss: () -> Unit, content: @Composable () -> Unit) =
+    DrawerPopup(dismiss, dismissOnKeyUp = false, content)
+
 // Below API 30 a popup that covers the system bars gets no insets of its own, so the page's keyboard goes in with it.
 @Composable
-internal fun DrawerPopup(dismiss: () -> Unit, dismissOnKeyUp: Boolean = false, content: @Composable () -> Unit) {
+internal fun DrawerPopup(dismiss: () -> Unit, dismissOnKeyUp: Boolean, content: @Composable () -> Unit) {
     if (LocalPhoneBars.current == null) {
         InputPopup(onDismissRequest = dismiss, dismissOnKeyUp = dismissOnKeyUp, content = content)
         return
