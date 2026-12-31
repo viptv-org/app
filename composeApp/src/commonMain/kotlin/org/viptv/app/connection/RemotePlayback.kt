@@ -145,8 +145,29 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
     private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null,
-    private val admission: PlaybackAdmission? = null) {
+    private val admission: PlaybackAdmission? = null, private val copiedHls: Boolean = false) {
     private val path = "/api/playback/${input.id.encodeURLPathPart()}"
+    val convertsVideo = admission?.request?.stringField("conversion") == "video"
+    private val browserHls = gateway && reopensForSeek && !input.live && remote.browserSession &&
+        admission?.browser == true && admission.native == null
+    val canConvertVideo = browserHls && copiedHls && !convertsVideo
+
+    suspend fun reopenWithVideoConversion(connection: RemoteConnection, source: SourceCandidate, profile: String,
+        positionMillis: Long, stage: (String) -> Unit): RemotePlaybackLease {
+        val original = requireNotNull(admission).request
+        check(browserHls && (canConvertVideo || convertsVideo) && remote === connection &&
+            input.profileId == profile && original.stringField("stream_id") == source.id)
+        val request = buildJsonObject {
+            original.forEach { (key, value) -> put(key, value) }
+            put("request_id", kotlin.uuid.Uuid.random().toString())
+            put("force_gateway", true)
+            put("conversion", "video")
+            put("position", positionMillis.coerceAtLeast(0) / 1000.0)
+            put("resume", false)
+        }
+        return remote.openPlayback(PlaybackAdmission(request, native = null, canPlayDirect = false), profile, stage)
+    }
+
     suspend fun firstFrame() { if (local != null) local.firstFrame() else if (gateway) remote.call("$path/first-frame", HttpMethod.Post, buildJsonObject {}) }
     suspend fun segments(): List<org.viptv.app.features.player.TvSkipRange> = remote.playbackSegments(input.id)
     suspend fun renew() {
@@ -209,6 +230,7 @@ internal enum class PlaybackRoute { DesktopLocal, Direct, Gateway }
 internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean, val desktopLocal: Boolean = false,
     val nativeOnly: Boolean = false) {
     private val facts = request["client"] as? JsonObject
+    val browser = facts?.stringField("platform") == "web" && !facts.castReceiver
     val localOnly = facts?.allowsGateway != true
     val ios = localOnly && facts?.stringField("platform") == "ios"
 
@@ -296,6 +318,10 @@ internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, prof
     torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability,
     managedSeekTracks: EmbeddedReopenIntent? = null, nativeOnly: Boolean = false, stage: (String) -> Unit = {}): RemotePlaybackLease {
     val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability, managedSeekTracks, nativeOnly)
+    return openPlayback(admission, profile, stage)
+}
+
+private suspend fun RemoteConnection.openPlayback(admission: PlaybackAdmission, profile: String, stage: (String) -> Unit): RemotePlaybackLease {
     val requestId = admission.request.getValue("request_id").jsonPrimitive.content
     var playbackId: String? = null
     try {
@@ -441,7 +467,7 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
     }
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
-        admission = admission)
+        admission = admission, copiedHls = delivery.stringField("format") == "hls" && delivery.stringField("video_mode") == "copy")
 }
 
 internal fun JsonObject.authorizedTimingRelease(): String? =

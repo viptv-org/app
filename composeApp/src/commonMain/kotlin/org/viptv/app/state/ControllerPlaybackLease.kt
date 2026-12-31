@@ -42,6 +42,8 @@ internal fun ApplicationController.resumeAfterLease(input: PlaybackInput) {
 }
 
 internal fun ApplicationController.keepPlaybackLease(lease: RemotePlaybackLease, source: SourceCandidate, forceGateway: Boolean, input: PlaybackInput) {
+    if (playbackPlatform == ClientPlatform.Web && lease.canConvertVideo && mutable.value.sourceTitle?.isLiveCard() == false)
+        input.retryWithVideoConversion = { recoverBrowserVideo(lease, source, input) }
     playbackRenewal = scope.launch {
         val interval = lease.renewSeconds.coerceIn(1, 30) * 1000
         while (true) {
