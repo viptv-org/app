@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -144,10 +147,10 @@ internal fun TvLiveOrganizeScreen(
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
 
             state.error?.let { message ->
-                Text(message, color = Palette.danger, fontSize = (21 * scale).sp, lineHeight = (28 * scale).sp)
+                Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger, fontSize = (21 * scale).sp, lineHeight = (28 * scale).sp)
             }
             state.notice?.let { message ->
-                Text(message, color = Palette.accent, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp)
+                Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.accent, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp)
             }
 
             // Section Tabs

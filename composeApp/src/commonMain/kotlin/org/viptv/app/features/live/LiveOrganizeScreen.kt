@@ -12,6 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -547,7 +550,7 @@ private fun StatusBanner(message: String, isError: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(if (isError) Lucide.CircleAlert else Lucide.CircleCheck, null, Modifier.size(16.dp), tint = ink)
-        Text(message, fontSize = 13.sp, color = ink, modifier = Modifier.weight(1f))
+        Text(message, fontSize = 13.sp, color = ink, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

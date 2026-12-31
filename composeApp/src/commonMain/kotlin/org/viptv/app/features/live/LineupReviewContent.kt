@@ -60,7 +60,7 @@ internal fun ReviewContent(
     val state = rememberPageListState()
     val scope = rememberCoroutineScope()
     val nav = remember(state) { ReviewNavigation(scope, state) }
-    val order = remember(review.problem, review.addition, review.choices.isEmpty(), list, compact) {
+    val order = remember(review.problem, review.request, review.addition, review.choices.isEmpty(), list, compact) {
         ReviewOrder(review, list.rows.size, list.filter, compact)
     }
     LaunchedEffect(order) { nav.restore(order) }
@@ -68,9 +68,10 @@ internal fun ReviewContent(
         ReviewTitleRow(metrics, handle, touch, nav.control(ReviewStop.Close, ReviewAction.Close)) { send(ReviewAction.Close) }
     }
     val footer = @Composable { if (list.matched > 0) ReviewFooter(review, metrics, nav, send) }
-    Column(Modifier.fillMaxSize().onPreviewKeyEvent { nav.key(it, order, send) }) {
+    Column(Modifier.fillMaxWidth().onPreviewKeyEvent { nav.key(it, order, send) }) {
         if (!compact) title()
-        FocusLazyColumn(Modifier.fillMaxWidth().weight(1f), state, tvScale = metrics.scale, topEdgeFade = false,
+        val fill = !metrics.phone || list.matched > 0 || review.request != null
+        FocusLazyColumn(Modifier.fillMaxWidth().weight(1f, fill = fill), state, tvScale = metrics.scale, topEdgeFade = false,
             contentPadding = PaddingValues(vertical = metrics.gap / 2)) {
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(metrics.gap / 2)) {
@@ -126,12 +127,12 @@ private fun ReviewSummary(review: LineupReview, list: ReviewList, m: ReviewMetri
 @Composable
 private fun ReviewFilter(m: ReviewMetrics, checked: Boolean, enabled: Boolean, nav: ReviewNavigation, toggle: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val light = checked || m.tv && focused
+    val light = if (m.tv) focused else checked
     val ink = if (light) Palette.background else Palette.text
     val shape = RoundedCornerShape(50)
     Row(nav.control(ReviewStop.Filter, ReviewAction.ShowAll.takeIf { enabled })
         .heightIn(min = if (m.tv) 68.dp * m.scale else 48.dp)
-        .onFocusLook { focused = it }.clip(shape)
+        .onFocusLook { focused = it }.insetFocusOutline(focused && !m.tv, 24.dp, darkGap = 1.dp).clip(shape)
         .background(if (light) Palette.text else Palette.raised)
         .pointerToggleable(checked, enabled, Role.Checkbox, shape) { toggle() }
         .padding(horizontal = if (m.tv) 24.dp * m.scale else 16.dp, vertical = 8.dp * m.scale),
@@ -152,11 +153,16 @@ private fun ReviewStation(row: ReviewRow, m: ReviewMetrics, review: LineupReview
     val shape = RoundedCornerShape(m.radius)
     var focused by remember { mutableStateOf(false) }
     val light = m.tv && focused
-    val text = if (light) Palette.background else Palette.text
+    val text = when {
+        light -> Palette.background
+        choice != null && !enabled -> Palette.tertiary
+        else -> Palette.text
+    }
     val secondary = if (light) Palette.background.copy(alpha = .78f) else Palette.secondary
     val action = choice?.takeIf { enabled }?.let { ReviewAction.Choose(gap.number, it.id) }
     val frame = nav.control(ReviewStop.Source(index), action).fillMaxWidth().heightIn(min = if (m.tv) 80.dp * m.scale else 48.dp)
-        .onFocusLook { focused = it }.clip(shape).background(if (light) Palette.text else Palette.raised)
+        .onFocusLook { focused = it }.insetFocusOutline(focused && !m.tv, m.radius, darkGap = 1.dp)
+        .clip(shape).background(if (light) Palette.text else Palette.raised)
         .then(if (checked && !light) Modifier.border(1.dp, Palette.accent, shape) else Modifier)
     val padding = PaddingValues(horizontal = if (m.tv) 20.dp * m.scale else 14.dp, vertical = if (m.tv) 16.dp * m.scale else 12.dp)
     Column(Modifier.fillMaxWidth().padding(top = if (first) m.gap else m.gap / 2).scrollsAsOne()) {
@@ -182,13 +188,14 @@ private fun ReviewStation(row: ReviewRow, m: ReviewMetrics, review: LineupReview
                 .then(if (enabled) Modifier else Modifier.getsFocusBack().focusable())
                 .pointerToggleable(checked, enabled, Role.Checkbox, shape) { action?.let(send) }
                 .padding(padding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * m.scale)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp * m.scale)) {
+                Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(3.dp * m.scale)) {
                     Text(choice.stream, color = text, fontSize = m.row, lineHeight = m.line, fontWeight = FontWeight.SemiBold)
                     Text(choice.source, color = secondary, fontSize = m.meta, lineHeight = m.line)
                     Text(detail, color = secondary, fontSize = m.meta, lineHeight = m.line)
                 }
-                if (checked) Icon(Lucide.Check, null, Modifier.size(if (m.tv) 28.dp * m.scale else 20.dp),
-                    tint = if (light) Palette.background else Palette.accent)
+                val check = Modifier.size(if (m.tv) 28.dp * m.scale else 20.dp)
+                if (checked) Icon(Lucide.Check, null, check, tint = if (light) Palette.background else Palette.accent)
+                else Spacer(check)
             }
         }
     }

@@ -32,7 +32,8 @@ internal class ReviewOrder(review: LineupReview, val count: Int, val filter: Boo
         if (review.problem == ReviewProblem.Read || review.problem?.refresh == true) add(ReviewStop.Retry)
         if (filter) add(ReviewStop.Filter)
     }
-    val add = review.choices.isNotEmpty()
+    private val add = review.choices.isNotEmpty()
+    val canJumpToAdd = add && review.request == null
     private val size = before.size + count + if (add) 1 else 0
 
     private fun index(stop: ReviewStop) = when (stop) {
@@ -148,7 +149,7 @@ internal class ReviewNavigation(private val scope: CoroutineScope, private val l
             Key.Tab -> order.step(from, if (event.isShiftPressed) -1 else 1, true)
             Key.DirectionUp -> order.step(from, -1, false)
             Key.DirectionDown -> order.step(from, 1, false)
-            Key.DirectionRight -> if (from is ReviewStop.Source && order.add) ReviewStop.Add else null
+            Key.DirectionRight -> if (from is ReviewStop.Source && order.canJumpToAdd) ReviewStop.Add else null
             Key.DirectionLeft -> when (from) {
                 ReviewStop.Add -> lastRow
                 is ReviewStop.Source -> if (order.filter) ReviewStop.Filter else ReviewStop.Close

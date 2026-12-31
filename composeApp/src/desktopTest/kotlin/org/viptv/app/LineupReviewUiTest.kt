@@ -171,6 +171,10 @@ class LineupReviewUiTest {
                 assertEquals("Adding…", focused())
                 repeat(2) { key(Key.DirectionCenter) }
                 assertEquals(2, fixture.bodies.size)
+                key(Key.DirectionLeft)
+                assertTrue(focused().orEmpty().contains("Orchard Sport"))
+                key(Key.DirectionRight)
+                assertTrue(focused().orEmpty().contains("Orchard Sport"))
                 repeat(3) { down(Key.Escape) }
                 assertTrue(fixture.review.open)
                 up(Key.Escape)
@@ -351,6 +355,52 @@ class LineupReviewUiTest {
             assertTrue(ui.shows("Curated Lineup Presets"))
             assertFalse(ui.shows("Review missing channels"))
             assertTrue(ui.fixture.bodies.isEmpty())
+        }
+    }
+
+    @Test fun aLandscapeTapOnAnOffscreenStationKeepsThatPartOfTheListVisible() {
+        val groups = (1..200).map { n -> Harbour.replace("214", "$n").replace("blue_1", "b$n")
+            .replace("green-2", "g$n").replace("Harbour News", "Station $n") }
+        Organizer(false, 844, 390, 1.5f) { respondToReview = { respond(gapsJson(*groups.toTypedArray())) } }.use { ui ->
+            with(ui) {
+                open()
+                scrollTo(131)
+                click("Station 66 HD")
+                advance(12)
+                assertTrue(shows("Station 66 HD"), labels().toString())
+                assertEquals("b66", fixture.review.choices[66])
+            }
+        }
+    }
+
+    @Test fun theLargestReviewKeepsDistantRowsLazyAndTheFiftiethSelectionEditable() {
+        val groups = (1..463).map { n ->
+            val options = (1..8).joinToString(",") { index ->
+                Blue.replace("blue_1", "s${n}_$index").replace("Blue", "Coast $index").replace("Harbour News", "Station $n")
+            }
+            Harbour.replace("214", "$n").replace("$Blue,$Green", options).replace("Harbour News", "Station $n")
+        }
+        Organizer(true, 1280, 720) { respondToReview = { respond(gapsJson(*groups.toTypedArray())) } }.use { ui ->
+            with(ui) {
+                open()
+                for (number in 1..50) fixture.send(org.viptv.app.state.ReviewAction.Choose(number, "s${number}_1"))
+                until("the fifty-channel limit") { shows("You can add up to 50 channels at a time.") }
+                assertTrue(nodes().size < 100)
+                key(Key.DirectionDown)
+                key(Key.DirectionDown)
+                key(Key.DirectionCenter)
+                assertEquals("s1_2", fixture.review.choices[1])
+                key(Key.DirectionRight)
+                assertEquals("Add 50 channels", focused())
+                scrollTo(401)
+                assertTrue(action("Station 51 HD").config.contains(SemanticsProperties.Disabled))
+                assertTrue(nodes().size < 100)
+                key(Key.DirectionLeft)
+                until("the checked row at the top") { focused()?.contains("Coast 2") == true }
+                key(Key.DirectionCenter)
+                assertEquals(49, fixture.review.choices.size)
+                assertFalse(shows("You can add up to 50 channels at a time."))
+            }
         }
     }
 }

@@ -106,7 +106,7 @@ internal fun LineupReviewPanel(
             Box(Modifier.matchParentSize().graphicsLayer { alpha = motion.scrim }.background(Color.Black.copy(alpha = opacity))
                 .focusProperties { canFocus = false }.dismissScrim(close))
             val panel = when {
-                phone -> Modifier.align(Alignment.BottomCenter).drawerSides().fillMaxWidth().fillMaxHeight(.8f)
+                phone -> Modifier.align(Alignment.BottomCenter).drawerSides().fillMaxWidth().heightIn(max = maxHeight * .8f)
                 television -> Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(820.dp * scale)
                 else -> Modifier.align(Alignment.CenterEnd).drawerSides().fillMaxHeight().width(460.dp)
             }
@@ -123,8 +123,9 @@ internal fun LineupReviewPanel(
                 .clip(shape).background(Palette.surface).semantics { paneTitle = ReviewTitle }
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                 .padding(bottom = drawerBottomInset()).padding(inset)) {
-                val compact = maxHeight < (if (television) 420.dp * scale else 300.dp) * LocalDensity.current.fontScale
-                ReviewContent(shown, ReviewMetrics(television, phone, scale), compact, drag.handle, touch, send)
+                val compact = maxHeight < (if (television) 420.dp * scale else 360.dp) * LocalDensity.current.fontScale
+                val metrics = remember(television, phone, scale) { ReviewMetrics(television, phone, scale) }
+                ReviewContent(shown, metrics, compact, drag.handle, touch, send)
             }
         }
     }
