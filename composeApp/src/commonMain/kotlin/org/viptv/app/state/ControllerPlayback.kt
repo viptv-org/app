@@ -134,8 +134,13 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     suspend fun firstAdmission(): RemotePlaybackLease {
         val operation = managedReopen ?: return lease(source)
         val origin = operation.origin ?: return lease(source)
-        if (operation.convertVideo)
-            return origin.reopenWithVideoConversion(requireNotNull(remote), source, profile, requireNotNull(positionMillis), stage)
+        if (operation.convertVideo) {
+            val converted = origin.reopenWithVideoConversion(requireNotNull(remote), source, profile, requireNotNull(positionMillis), trackRestore, stage)
+            keepManagedSubtitle = trackRestore?.subtitle?.fromProvider == false &&
+                converted.input.gatewayEmbeddedSubtitleIdentity != null &&
+                converted.input.gatewayEmbeddedSubtitleIdentity == origin.input.gatewayEmbeddedSubtitleIdentity
+            return converted
+        }
         val embedded = trackRestore?.embedded ?: return lease(source)
         if (!forceGateway || positionMillis == null || title == null || releaseFor(origin.input, title) != embedded.release)
             return lease(source)

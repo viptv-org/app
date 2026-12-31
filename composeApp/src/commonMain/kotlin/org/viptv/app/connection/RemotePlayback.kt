@@ -5,6 +5,7 @@ import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.app.player.GatewayAudioIdentity
 import org.viptv.app.player.GatewayEmbeddedSubtitleIdentity
 import org.viptv.app.player.EmbeddedReopenIntent
@@ -153,12 +154,20 @@ internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: L
     val canConvertVideo = browserHls && copiedHls && !convertsVideo
 
     suspend fun reopenWithVideoConversion(connection: RemoteConnection, source: SourceCandidate, profile: String,
-        positionMillis: Long, stage: (String) -> Unit): RemotePlaybackLease {
+        positionMillis: Long, tracks: PlaybackTrackRestore?, stage: (String) -> Unit): RemotePlaybackLease {
         val original = requireNotNull(admission).request
         check(browserHls && (canConvertVideo || convertsVideo) && remote === connection &&
             input.profileId == profile && original.stringField("stream_id") == source.id)
+        val audio = input.gatewayAudioIdentity?.takeIf { it.verifiedOutput }
+        val captionsOff = tracks?.subtitlesDecided == true &&
+            (tracks.subtitle == null && tracks.embedded == null || tracks.subtitle?.fromProvider == true)
         val request = buildJsonObject {
-            original.forEach { (key, value) -> put(key, value) }
+            put("stream_id", source.id)
+            put("client", original.getValue("client"))
+            if (audio != null) put("audio_track", audio.inputIndex)
+            else original["audio_language"]?.let { put("audio_language", it) }
+            if (captionsOff) put("subtitles_off", true)
+            else input.gatewayEmbeddedSubtitleIdentity?.let { put("subtitle_track", it.inputIndex) }
             put("request_id", kotlin.uuid.Uuid.random().toString())
             put("force_gateway", true)
             put("conversion", "video")

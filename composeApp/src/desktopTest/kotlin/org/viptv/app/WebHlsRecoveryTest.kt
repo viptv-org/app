@@ -20,6 +20,7 @@ class WebHlsRecoveryTest {
         val clock = fixture.clock
         val requests = EngineRequests<JsonObject>()
         val calls = EngineRequests<String>()
+        var tracks = ""
         private val client = clock.server { request ->
             val path = request.url.encodedPath
             val payload = if (path == "/api/playback" && request.method == HttpMethod.Post) {
@@ -31,7 +32,7 @@ class WebHlsRecoveryTest {
                 val mode = if ("conversion" in body) "encode" else "copy"
                 """{"id":"$id","status":"ready","delivery":{"kind":"gateway","url":"https://media.example/media/$id/token/index.m3u8",
                     "format":"hls","mode":"remux","video_mode":"$mode","audio_mode":"copy","live":false,
-                    "position":0,"timeline_offset_seconds":$start,"duration":3600}}"""
+                    "position":0,"timeline_offset_seconds":$start,"duration":3600$tracks}}"""
             } else {
                 if (request.method == HttpMethod.Delete) calls += "close $path"
                 "{}"
@@ -76,5 +77,34 @@ class WebHlsRecoveryTest {
         assertNull(app.state.value.playbackFailure)
         assertTrue(app.state.value.failedOpens.isEmpty())
         assertNull(current().retryWithVideoConversion)
+    }
+
+    @Test fun aLateRefusalKeepsTheEpisodeTitleTimePauseAndInspectedInputTracks() = browser {
+        val episode = movie.copy(identity = MediaIdentity("series:2:7", "series", emptyList(), EpisodeCoordinates("aired", 2, 7)))
+        tracks = ""","selected_audio":{"input_index":3,"output_audio_ordinal":0,"language":"jpn"},
+            "audio_tracks":[{"input_index":3,"selected":true}],
+            "selected_subtitle":{"input_index":7,"output_index":0,"output_stream_index":0,"language":"eng"},
+            "subtitle_tracks":[{"input_index":7,"selected":true,"supported":true}]"""
+        clock.act {
+            app.updateState { it.copy(sourceTitle = episode) }
+            app.playSource(source)
+        }
+        val refused = current()
+        clock.act {
+            refused.reportTimingTracks(PlaybackTracks(subtitles = listOf(PlaybackTrack(0, "Subtitles", true, "en"))))
+            app.observePlaybackFor(refused, PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
+            app.observePlaybackFor(refused, refused.mediaProgress(4_193, 3_600_000))
+            app.setPlaybackPaused(true)
+            assertNotNull(refused.retryWithVideoConversion).invoke()
+        }
+        val posted = requests.snapshot().last()
+        assertEquals(JsonPrimitive(119.193), posted["position"])
+        assertEquals(JsonPrimitive(3), posted["audio_track"])
+        assertEquals(JsonPrimitive(7), posted["subtitle_track"])
+        assertEquals(119_193L, current().titlePositionMillis)
+        assertTrue(app.state.value.paused)
+        assertEquals(episode, app.state.value.sourceTitle)
+        assertEquals(source, app.state.value.playingSource)
+        assertNull(app.state.value.fallbackNotice)
     }
 }
