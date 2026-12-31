@@ -13,12 +13,15 @@ internal sealed interface ReviewAction {
     data object Add : ReviewAction
     data object Undo : ReviewAction
     data object Refresh : ReviewAction
-    data class Choose(val number: Int, val id: String) : ReviewAction
+    data class Choose(val number: Int, val id: String) : ReviewAction {
+        override fun toString() = "Choose(number=$number)"
+    }
 }
 
 internal enum class ReviewWrite { Add, Undo }
 
 internal class ReviewRequest(val write: ReviewWrite? = null)
+internal class ReviewVisit
 
 internal enum class ReviewProblem(val message: String) {
     Read("Could not load missing channels."),
@@ -40,7 +43,7 @@ internal fun channelCount(count: Int) = if (count == 1) "1 channel" else "$count
 data class LineupReview internal constructor(
     internal val profile: String,
     internal val accessEpoch: Long,
-    internal val open: Boolean = false,
+    internal val visit: ReviewVisit? = null,
     internal val snapshot: LineupGaps? = null,
     internal val choices: Map<Int, String> = emptyMap(),
     internal val showAll: Boolean = false,
@@ -49,12 +52,13 @@ data class LineupReview internal constructor(
     internal val removed: Int? = null,
     internal val problem: ReviewProblem? = null,
 ) {
+    internal val open get() = visit != null
     internal val saving get() = request?.write
     internal val canUndo get() = choices.isEmpty() && addition != null && request == null
 
     internal val result: String? get() = addition?.let { "Added ${channelCount(it.added)}." } ?: removed?.let { "Removed ${channelCount(it)}." }
 
-    internal fun dismissed() = copy(open = false, snapshot = null, choices = emptyMap(), showAll = false, problem = null,
+    internal fun dismissed() = copy(visit = null, snapshot = null, choices = emptyMap(), showAll = false, problem = null,
         request = request?.takeIf { it.write != null })
 
     override fun toString() = "LineupReview(open=$open, checked=${choices.size})"
@@ -86,8 +90,14 @@ internal suspend fun ApplicationController.recheckLineupReview(remote: RemoteCon
     }
 }
 
+private fun LiveOrganizeState.clearReviewMessage() = copy(
+    notice = notice?.takeUnless { it == review?.result },
+    error = error?.takeUnless { it == review?.problem?.message },
+)
+
 internal fun ApplicationState.withoutLineupReview(): ApplicationState =
-    copy(liveOrganize = liveOrganize.copy(review = null, busy = liveOrganize.busy && liveOrganize.review?.saving == null))
+    copy(liveOrganize = liveOrganize.clearReviewMessage().copy(review = null,
+        busy = liveOrganize.busy && liveOrganize.review?.saving == null))
 
 internal fun ApplicationState.keepingOwnReview(before: ApplicationState): ApplicationState {
     val review = liveOrganize.review ?: return this
@@ -108,16 +118,18 @@ internal fun ApplicationState.lineupReviewOffer(remote: RemoteConnection, settin
 internal fun ApplicationController.lineupReview(shown: LineupReview, action: ReviewAction) {
     val remote = connection ?: return
     val state = mutable.value
-    if (state.liveOrganize.review !== shown || !state.canReview || !state.liveOrganize.settings.reviewable ||
+    val active = state.liveOrganize.review ?: return
+    val closing = action == ReviewAction.Close && shown.visit != null && active.visit === shown.visit
+    if ((!closing && active !== shown) || !state.canReview || !state.liveOrganize.settings.reviewable ||
         state.selectedProfile != shown.profile || remote.accountAccessEpoch != shown.accessEpoch) return
     if (!shown.open && action != ReviewAction.Open) return
     if (action != ReviewAction.Close && (state.liveOrganize.busy || shown.request != null || shown.problem?.refused == true)) return
     when (action) {
         ReviewAction.Open -> if (!shown.open) readLineupGaps(remote, shown)
-        ReviewAction.Close -> setReview(shown, shown.dismissed().takeUnless { shown.problem?.refused == true })
+        ReviewAction.Close -> setReview(active, active.dismissed().takeUnless { active.problem?.refused == true })
         ReviewAction.Refresh -> if (shown.problem == ReviewProblem.Read || shown.problem?.refresh == true) {
             readLineupGaps(remote, shown)
-            if (shown.problem.refresh && state.screen == Screen.Live) refreshLive()
+            if (shown.problem.refresh && state.screen == Screen.Live) reloadLiveDirectory()
         }
         ReviewAction.Add -> if (shown.choices.isNotEmpty() && shown.snapshot != null) saveGaps(remote, shown, ReviewWrite.Add)
         ReviewAction.Undo -> if (shown.canUndo) saveGaps(remote, shown, ReviewWrite.Undo)
@@ -127,7 +139,7 @@ internal fun ApplicationController.lineupReview(shown: LineupReview, action: Rev
 }
 
 private fun ApplicationController.setReview(expected: LineupReview, next: LineupReview?) = updateState {
-    val organizer = it.liveOrganize
+    val organizer = if (!expected.open && next?.open == true) it.liveOrganize.clearReviewMessage() else it.liveOrganize
     if (organizer.review !== expected) return@updateState it
     val finishedOffPanel = !expected.open && expected.saving != null && next?.saving == null
     it.copy(liveOrganize = organizer.copy(
@@ -138,7 +150,7 @@ private fun ApplicationController.setReview(expected: LineupReview, next: Lineup
 }
 
 private fun ApplicationController.readLineupGaps(remote: RemoteConnection, shown: LineupReview) {
-    val pending = shown.copy(open = true, request = ReviewRequest(), problem = null)
+    val pending = shown.copy(visit = shown.visit ?: ReviewVisit(), request = ReviewRequest(), problem = null)
     setReview(shown, pending)
     scope.launch {
         if (mutable.value.liveOrganize.review !== pending) return@launch
@@ -181,7 +193,7 @@ private fun ApplicationController.saveGaps(remote: RemoteConnection, shown: Line
         val completed = saved?.copy(request = null, choices = emptyMap(), snapshot = null) ?: return@launch
         setReview(current() ?: return@launch, completed)
         if (completed.open) readLineupGaps(remote, completed)
-        if (mutable.value.screen == Screen.Live) refreshLive()
+        if (mutable.value.screen == Screen.Live) reloadLiveDirectory()
     }
 }
 

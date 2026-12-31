@@ -31,6 +31,7 @@ internal class ReviewFixture : AutoCloseable {
     val clock = ControllerClock()
     val bodies = EngineRequests<Pair<String, String>>()
     val directories = EngineRequests<String>()
+    var beforeDirectory: suspend () -> Unit = {}
     val lineupReads = EngineRequests<String>()
     var settings = """{"mode":"lineup","active_lineup_id":"US_Combined"}"""
     var catalog = """{"presets":[{"id":"US_Combined","name":"US Combined","country":"US","description":"Broadcast, local and cable channels","channel_count":463,"category_count":16},{"id":"Other","name":"Regional Mix","country":"US","channel_count":112,"category_count":6}],"gap_review":true}"""
@@ -46,6 +47,7 @@ internal class ReviewFixture : AutoCloseable {
             "/api/iptv/live/health-check" -> respond("{}")
             "/api/profiles/1/live/channels" -> {
                 directories += request.url.encodedQuery
+                beforeDirectory()
                 respond("""{"connections":[{"id":"example","plugin_id":"example","account_id":"1","revision":0,"name":"Blue","enabled":true,"capabilities":["LiveTv"]}],"mode":"lineup","lineup_id":"US_Combined","channels":[],"groups":[],"complete":true,"availability":"Available"}""")
             }
             "/api/profiles/1/live/favorites" -> respond("""{"channel_ids":["unchanged"]}""")

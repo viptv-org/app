@@ -109,7 +109,15 @@ fun ApplicationController.moreLive() = runOnce("Live TV page") {
         updateState { it.copy(livePageError = failureMessage(e) ?: "Could not load more.") }
     }
 }
-fun ApplicationController.refreshLive() = readListOnce(Screen.Live) { resetLiveRecent(); loadLive(mutable.value.liveQuery.copy(offset = 0)) }
+fun ApplicationController.refreshLive() {
+    if (!reading(Screen.Live)) reloadLiveDirectory()
+}
+
+internal fun ApplicationController.reloadLiveDirectory() = readList(Screen.Live) {
+    resetLiveRecent()
+    loadLive(mutable.value.liveQuery.copy(offset = 0))
+}
+
 fun ApplicationController.retryLiveGuide() {
     val channel = mutable.value.liveGuideChannel ?: return
     askOnce("Guide $channel") { showLiveGuide(channel, true); liveGuideJob }

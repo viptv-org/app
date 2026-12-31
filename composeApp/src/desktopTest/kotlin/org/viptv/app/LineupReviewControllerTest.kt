@@ -326,4 +326,61 @@ class LineupReviewControllerTest {
             }
         }
     }
+
+    @Test fun aCloseIssuedWhileLoadingStillClosesThatVisitIfTheAnswerWinsTheRace() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            val late = CompletableDeferred<Unit>()
+            respondToReview = { late.await(); respond(gapsJson(Harbour)) }
+            load()
+            send(Open)
+            val opening = review
+            clock.act { late.complete(Unit) }
+            assertNotNull(review.snapshot)
+            send(Close, opening)
+            assertFalse(review.open)
+            send(Open)
+            send(Close, opening)
+            assertTrue(review.open)
+        }
+    }
+
+    @Test fun theOrganizerDoesNotCarryACompletedReviewNoticeToAnotherProfile() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            load()
+            send(Open)
+            send(Choose(214, "blue_1"))
+            val pending = CompletableDeferred<Unit>()
+            respondToReview = { pending.await(); respond("""{"added":1,"undo":"first"}""") }
+            send(Add)
+            send(Close)
+            clock.act { pending.complete(Unit) }
+            assertEquals("Added 1 channel.", state.liveOrganize.notice)
+            clock.act { controller.updateState { it.copy(selectedProfile = "2") } }
+            assertNull(state.liveOrganize.review)
+            assertNull(state.liveOrganize.notice)
+        }
+    }
+
+    @Test fun undoRefreshesAgainEvenIfThePreviousDirectoryHasNotAnswered() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            val slow = CompletableDeferred<Unit>()
+            beforeDirectory = { if (directories.size == 1) slow.await() }
+            load()
+            send(Open)
+            send(Choose(214, "blue_1"))
+            respondToReview = { path ->
+                when (path) {
+                    "$ReviewPath/apply" -> respond("""{"added":1,"undo":"first"}""")
+                    "$ReviewPath/undo" -> respond("""{"removed":1}""")
+                    else -> respond(gapsJson())
+                }
+            }
+            send(Add)
+            assertEquals(1, directories.size)
+            send(Undo)
+            clock.act { slow.complete(Unit) }
+            assertEquals(2, directories.size)
+            assertEquals("local", state.liveQuery.group_id)
+        }
+    }
 }
