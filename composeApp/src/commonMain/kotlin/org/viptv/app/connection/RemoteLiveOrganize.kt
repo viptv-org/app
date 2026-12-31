@@ -65,6 +65,7 @@ data class LiveCustomCategoryChannel(
 data class LiveLineupsCatalog(
     val presets: List<LiveLineupPreset> = emptyList(),
     val customCategories: List<LiveCustomCategory> = emptyList(),
+    val gapReview: Boolean = false,
 )
 
 @Immutable
@@ -326,7 +327,7 @@ suspend fun RemoteConnection.liveLineups(): LiveLineupsCatalog {
     val obj = call("/api/iptv/live/lineups") as? JsonObject ?: throw liveOrganizeInvalid()
     val presets = (obj["presets"] as? JsonArray).orEmpty().map(::decodeLiveLineupPreset)
     val customCategories = (obj["custom_categories"] as? JsonArray).orEmpty().map(::decodeLiveCustomCategory)
-    return LiveLineupsCatalog(presets = presets, customCategories = customCategories)
+    return LiveLineupsCatalog(presets, customCategories, gapReview = obj["gap_review"] == JsonPrimitive(true))
 }
 
 private fun lineupRequestBody(
