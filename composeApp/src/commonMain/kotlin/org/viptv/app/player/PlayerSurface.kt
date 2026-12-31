@@ -359,6 +359,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal val place = PlaybackPlace(positionMillis + timelineOffsetMillis)
     internal var viewing = Viewing()
     internal var remoteRestart: ((paused: Boolean) -> Unit)? = null
+    internal var retryWithVideoConversion: (() -> Unit)? = null
 
     internal fun reopenAt(titlePositionMillis: Long?, preferences: org.viptv.app.connection.ProfilePreferences) {
         if (titlePositionMillis != null && !live) {

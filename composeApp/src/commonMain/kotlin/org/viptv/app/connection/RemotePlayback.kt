@@ -5,11 +5,13 @@ import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlaybackTrackRestore
 import org.viptv.app.player.GatewayAudioIdentity
 import org.viptv.app.player.GatewayEmbeddedSubtitleIdentity
 import org.viptv.app.player.EmbeddedReopenIntent
 import org.viptv.app.player.languageCode
 import org.viptv.app.player.timingReleaseToken
+import org.viptv.app.state.sourceListKey
 import org.viptv.engine.wire.SourceCandidate
 
 internal expect fun playbackClientFacts(): JsonObject
@@ -145,8 +147,38 @@ internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapab
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
     private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null,
-    private val admission: PlaybackAdmission? = null) {
+    private val admission: PlaybackAdmission? = null, copiedHls: Boolean = false) {
     private val path = "/api/playback/${input.id.encodeURLPathPart()}"
+    val convertsVideo = admission?.request?.stringField("conversion") == "video"
+    private val browserHls = gateway && reopensForSeek && !input.live && remote.browserSession &&
+        admission?.browser == true && admission.native == null
+    val canConvertVideo = browserHls && copiedHls && !convertsVideo
+
+    suspend fun reopenWithVideoConversion(connection: RemoteConnection, previous: SourceCandidate, source: SourceCandidate, profile: String,
+        positionMillis: Long, tracks: PlaybackTrackRestore?, stage: (String) -> Unit): RemotePlaybackLease {
+        val original = requireNotNull(admission).request
+        check(browserHls && (canConvertVideo || convertsVideo) && remote === connection &&
+            input.profileId == profile && original.stringField("stream_id") == previous.id &&
+            (source.id == previous.id || convertsVideo && source.sourceListKey() == previous.sourceListKey()))
+        val audio = input.gatewayAudioIdentity?.takeIf { it.verifiedOutput }
+        val captionsOff = tracks?.subtitlesDecided == true &&
+            (tracks.subtitle == null && tracks.embedded == null || tracks.subtitle?.fromProvider == true)
+        val request = buildJsonObject {
+            put("stream_id", source.id)
+            put("client", original.getValue("client"))
+            if (audio != null) put("audio_track", audio.inputIndex)
+            else original["audio_language"]?.let { put("audio_language", it) }
+            if (captionsOff) put("subtitles_off", true)
+            else input.gatewayEmbeddedSubtitleIdentity?.let { put("subtitle_track", it.inputIndex) }
+            put("request_id", kotlin.uuid.Uuid.random().toString())
+            put("force_gateway", true)
+            put("conversion", "video")
+            put("position", positionMillis.coerceAtLeast(0) / 1000.0)
+            put("resume", false)
+        }
+        return remote.openPlayback(PlaybackAdmission(request, native = null, canPlayDirect = false), profile, stage)
+    }
+
     suspend fun firstFrame() { if (local != null) local.firstFrame() else if (gateway) remote.call("$path/first-frame", HttpMethod.Post, buildJsonObject {}) }
     suspend fun segments(): List<org.viptv.app.features.player.TvSkipRange> = remote.playbackSegments(input.id)
     suspend fun renew() {
@@ -209,6 +241,7 @@ internal enum class PlaybackRoute { DesktopLocal, Direct, Gateway }
 internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean, val desktopLocal: Boolean = false,
     val nativeOnly: Boolean = false) {
     private val facts = request["client"] as? JsonObject
+    val browser = facts?.stringField("platform") == "web" && !facts.castReceiver
     val localOnly = facts?.allowsGateway != true
     val ios = localOnly && facts?.stringField("platform") == "ios"
 
@@ -296,6 +329,10 @@ internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, prof
     torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability,
     managedSeekTracks: EmbeddedReopenIntent? = null, nativeOnly: Boolean = false, stage: (String) -> Unit = {}): RemotePlaybackLease {
     val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability, managedSeekTracks, nativeOnly)
+    return openPlayback(admission, profile, stage)
+}
+
+private suspend fun RemoteConnection.openPlayback(admission: PlaybackAdmission, profile: String, stage: (String) -> Unit): RemotePlaybackLease {
     val requestId = admission.request.getValue("request_id").jsonPrimitive.content
     var playbackId: String? = null
     try {
@@ -441,7 +478,8 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
     }
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
         castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject,
-        admission = admission)
+        admission = admission, copiedHls = delivery.stringField("format") == "hls" && delivery.stringField("video_mode") == "copy" &&
+            delivery.stringField("mode") in listOf("remux", "transcode"))
 }
 
 internal fun JsonObject.authorizedTimingRelease(): String? =

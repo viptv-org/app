@@ -16,7 +16,26 @@ private val capacityCodes = setOf("gateway_capacity", "playback_capacity", "view
 
 internal val Exception.capacityFull: Boolean get() = this is RemoteFailure && code in capacityCodes
 
-internal class ManagedSeekReopen(var origin: RemotePlaybackLease?)
+internal class ManagedReopen(var origin: RemotePlaybackLease?, val convertVideo: Boolean = origin?.convertsVideo == true,
+    val pendingEpisode: EpisodeSwitchRollback? = null)
+
+internal fun ApplicationController.videoConversion(lease: RemotePlaybackLease) = ManagedReopen(lease, convertVideo = true,
+    pendingEpisode = episodeRollback?.takeIf { it.replacementId == lease.input.id })
+
+internal fun ApplicationController.recoverBrowserVideo(lease: RemotePlaybackLease, source: SourceCandidate, input: PlaybackInput) {
+    val state = mutable.value
+    val switching = episodeSwitch.value
+    if (switching?.current === input && switching.phase != EpisodeSwitchPhase.Failed) return
+    if (state.currentPlayback().input !== input || remotePlayback !== lease || state.selectedProfile != input.profileId ||
+        state.playingSource?.id != source.id || state.playbackFailure != null || state.playbackEnded ||
+        seekReopenSettle != null || opening?.replaces === input && job?.isActive == true) return
+    startDeadlineJob?.cancel()
+    cancelPlaybackStall()
+    val position = (if (firstFrameSeen) placeToReopen() else opening?.positionMillis) ?: input.titlePositionMillis
+    castBypass = true
+    openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = pausedByViewer(), choice = sourceChoice,
+        trackRestore = input.trackChoicesForRetry(), managedReopen = videoConversion(lease), viewing = input.viewing)
+}
 
 internal fun ApplicationController.seekByReopening(source: SourceCandidate, profile: String, viewing: Viewing): (Long) -> Unit {
     var restore: PlaybackTrackRestore? = null
@@ -42,7 +61,7 @@ internal fun ApplicationController.seekByReopening(source: SourceCandidate, prof
             val activeOrigin = if (current.playback == null) origin else remotePlayback?.takeIf { it.input.id == current.playback.id }
             saveProgress(false)
             openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = current.paused,
-                retryFullCapacity = true, trackRestore = choices, seekOrigin = activeOrigin, viewing = current.playback?.viewing ?: viewing)
+                retryFullCapacity = true, trackRestore = choices, managedReopen = ManagedReopen(activeOrigin), viewing = current.playback?.viewing ?: viewing)
             seekReopenOpen = job
         }
     }
@@ -61,7 +80,7 @@ internal fun ApplicationController.gatewayFilmReopen(input: PlaybackInput, pause
         input.revokeTiming()
         castBypass = true
         openSource(source, forceGateway = true, positionMillis = place, pausedAfterOpen = paused ?: mutable.value.paused,
-            retryFullCapacity = true, trackRestore = choices, seekOrigin = origin, viewing = input.viewing)
+            retryFullCapacity = true, trackRestore = choices, managedReopen = ManagedReopen(origin), viewing = input.viewing)
     }
 }
 

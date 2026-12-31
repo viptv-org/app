@@ -42,7 +42,7 @@ internal fun ApplicationController.playSource(source: SourceCandidate, forceGate
 
 internal fun ApplicationController.openSource(source: SourceCandidate, forceGateway: Boolean, positionMillis: Long? = null,
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null,
-    trackRestore: PlaybackTrackRestore? = null, seekOrigin: RemotePlaybackLease? = null, viewing: Viewing = Viewing(), nativeRetry: NativeTorrentRetry? = null) {
+    trackRestore: PlaybackTrackRestore? = null, managedReopen: ManagedReopen? = null, viewing: Viewing = Viewing(), nativeRetry: NativeTorrentRetry? = null) {
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
     if (!forceGateway) gatewayFallbackCause = null
@@ -55,24 +55,27 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         )
     }
     run {
-        val managedSeek = seekOrigin?.let(::ManagedSeekReopen)
         try {
             if (retryFullCapacity) retryingFullCapacity {
-                openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, trackRestore = trackRestore, managedSeek = managedSeek, viewing = viewing)
-            } else openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, localCopy = localCopy, trackRestore = trackRestore, viewing = viewing, nativeRetry = nativeRetry)
+                openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, trackRestore = trackRestore, managedReopen = managedReopen, viewing = viewing)
+            } else openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice, localCopy = localCopy, trackRestore = trackRestore,
+                managedReopen = managedReopen, viewing = viewing, nativeRetry = nativeRetry)
         }
         catch (error: Exception) {
             val native = nativeRetry != null || error is NativeTorrentFailure
-            if (error is CancellationException && (error !is TimeoutCancellationException || !native && !desktopLocalPlayback(source))) throw error
+            if (error is CancellationException && (error !is TimeoutCancellationException ||
+                !native && managedReopen?.convertVideo != true && !desktopLocalPlayback(source))) throw error
             currentCoroutineContext().ensureActive()
             val remote = error as? RemoteFailure
+            if (remote?.sessionExpired != true && managedReopen?.pendingEpisode != null &&
+                episodeRollback === managedReopen.pendingEpisode && rollbackEpisodeSwitch(null)) return@run
             if (remote?.sessionExpired != true && !native &&
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway,
                     requestedMillis = positionMillis)) return@run
             val opened = mutable.value.playingSource ?: source
             val again = if (viewing.shown) ({
                 castBypass = true
-                openSource(opened, forceGateway, positionMillis, pausedAfterOpen, choice, retryFullCapacity, localCopy, trackRestore, seekOrigin, viewing.anew(), nativeRetry)
+                openSource(opened, forceGateway, positionMillis, pausedAfterOpen, choice, retryFullCapacity, localCopy, trackRestore, managedReopen, viewing.anew(), nativeRetry)
             }) else null
             if (again == null && forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && catalogOnline()) {
@@ -86,12 +89,17 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
 
 internal suspend fun ApplicationController.openSourceNow(requested: SourceCandidate, forceGateway: Boolean, positionMillis: Long?, pausedAfterOpen: Boolean,
     choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false, openedEpisode: OpenedEpisodePlayback? = null,
-    trackRestore: PlaybackTrackRestore? = null, managedSeek: ManagedSeekReopen? = null, viewing: Viewing = Viewing(),
+    trackRestore: PlaybackTrackRestore? = null, managedReopen: ManagedReopen? = null, viewing: Viewing = Viewing(),
     nativeRetry: NativeTorrentRetry? = null) {
     var source = requested
-    fun admissionCurrent(): Boolean = openedEpisode == null || (generation == openedEpisode.generation &&
-        mutable.value.selectedProfile == openedEpisode.profile && sameTitle(mutable.value.sourceTitle, openedEpisode.episode) &&
-        mutable.value.screen == Screen.Player && episodeSwitch.value === openedEpisode.selection)
+    val pendingEpisode = managedReopen?.pendingEpisode
+    fun admissionCurrent(): Boolean = when {
+        pendingEpisode != null -> episodeRollback === pendingEpisode && mutable.value.screen == Screen.Player &&
+            !mutable.value.viewerMovedOn(pendingEpisode.previous.selectedProfile, pendingEpisode.replacement)
+        openedEpisode != null -> generation == openedEpisode.generation && mutable.value.screen == Screen.Player &&
+            !mutable.value.viewerMovedOn(openedEpisode.profile, openedEpisode.episode) && episodeSwitch.value === openedEpisode.selection
+        else -> true
+    }
     if (!admissionCurrent()) return
     progressJob?.join()
     currentCoroutineContext().ensureActive()
@@ -99,7 +107,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val episodeHandoff = openedEpisode != null && !openedEpisode.reuseInput
     val reused = openedEpisode?.takeIf { it.reuseInput }
     val parked = if (episodeHandoff) episodeRollback?.previousLease else reused?.lease
-    val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null, retainTimingFor = reused?.input)
+    if (pendingEpisode != null) mutable.value.playback?.revokeTiming()
+    val stopping = releaseRemotePlayback(parked, carryEpisodeSwitch = openedEpisode != null || pendingEpisode != null, retainTimingFor = reused?.input)
     this.sourceChoice = choice
     asksToOpen(positionMillis)
     firstFrameSeen = false
@@ -132,8 +141,16 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     fun releaseFor(input: PlaybackInput, card: Card): org.viptv.app.player.PlaybackTimingRelease =
         playbackTimingRelease(profile, card, source, input.authorizedTimingRelease)
     suspend fun firstAdmission(): RemotePlaybackLease {
-        val operation = managedSeek ?: return lease(source)
+        val operation = managedReopen ?: return lease(source)
         val origin = operation.origin ?: return lease(source)
+        if (operation.convertVideo) {
+            val converted = origin.reopenWithVideoConversion(requireNotNull(remote), requested, source, profile,
+                requireNotNull(positionMillis), trackRestore, stage)
+            keepManagedSubtitle = trackRestore?.subtitle?.fromProvider == false &&
+                converted.input.gatewayEmbeddedSubtitleIdentity != null &&
+                converted.input.gatewayEmbeddedSubtitleIdentity == origin.input.gatewayEmbeddedSubtitleIdentity
+            return converted
+        }
         val embedded = trackRestore?.embedded ?: return lease(source)
         if (!forceGateway || positionMillis == null || title == null || releaseFor(origin.input, title) != embedded.release)
             return lease(source)
@@ -157,7 +174,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         return lease(source)
     }
     suspend fun rediscover(missing: RemoteFailure?): SourceCandidate {
-        val found = rediscoveredSource(source, sameFile = nativeRetry != null) ?: throw (missing ?: RemoteFailure(404, "This source is no longer available.", "source_not_found"))
+        val found = rediscoveredSource(source, sameFile = nativeRetry != null || managedReopen?.convertVideo == true)
+            ?: throw (missing ?: RemoteFailure(404, "This source is no longer available.", "source_not_found"))
         source = found
         updateState { next -> next.copy(playingSource = found, openingSource = found) }
         return found
@@ -172,15 +190,18 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val liveAdmission = diagnostic.takeIf { title?.isLiveCard() == true }
     val lease = if (openedEpisode != null) openedEpisode.lease else if (store == null && download == null) liveAdmission.diagnoseAdmission {
         try {
-            if (resolveAgain) lease(rediscover(null))
-            else try { firstAdmission() }
+            if (resolveAgain) rediscover(null)
+            try { firstAdmission() }
             catch (stale: RemoteFailure) {
-                if (!stale.expiredSourceGrant() || stale is NativeTorrentFailure && stale.admitted) throw stale
-                lease(rediscover(stale))
+                if (resolveAgain || !stale.expiredSourceGrant() || stale is NativeTorrentFailure && stale.admitted) throw stale
+                if (managedReopen?.convertVideo == true && managedReopen.origin?.convertsVideo != true) throw stale
+                val renewed = rediscover(stale)
+                if (managedReopen?.convertVideo == true) firstAdmission() else lease(renewed)
             }
         } finally { updateState { next -> next.copy(openingStage = null) } }
     } else null
     if (!admissionCurrent()) {
+        if (pendingEpisode != null) closePlaybackQuietly(lease)
         endDownloadPlayback(download)
         return
     }
@@ -234,6 +255,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     input.length = mediaLengths.of(input)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, card)
+    pendingEpisode?.replacementId = input.id
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, when {
         download != null -> "local"
