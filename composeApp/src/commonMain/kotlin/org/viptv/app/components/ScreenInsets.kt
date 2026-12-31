@@ -101,14 +101,14 @@ internal expect fun FillDrawerWindow()
 
 // Below API 30 a popup that covers the system bars gets no insets of its own, so the page's keyboard goes in with it.
 @Composable
-internal fun DrawerPopup(dismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun DrawerPopup(dismiss: () -> Unit, dismissOnKeyUp: Boolean = false, content: @Composable () -> Unit) {
     if (LocalPhoneBars.current == null) {
-        InputPopup(onDismissRequest = dismiss, content = content)
+        InputPopup(onDismissRequest = dismiss, dismissOnKeyUp = dismissOnKeyUp, content = content)
         return
     }
     val keyboard = keyboardInsets()
     CompositionLocalProvider(LocalPageKeyboardInsets provides keyboard, LocalBottomInset provides 0.dp, LocalBottomClearance provides 0.dp) {
-        InputPopup(WindowOrigin, onDismissRequest = dismiss, properties = EdgeToEdgeDrawerProperties) {
+        InputPopup(WindowOrigin, onDismissRequest = dismiss, properties = EdgeToEdgeDrawerProperties, dismissOnKeyUp = dismissOnKeyUp) {
             FillDrawerWindow()
             content()
         }

@@ -12,7 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.*
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -57,22 +57,28 @@ internal fun ReviewContent(
 ) {
     val list = remember(review.snapshot, review.showAll) { ReviewList(review.snapshot, review.showAll) }
     val state = rememberPageListState()
-    val close = remember { FocusRequester() }
-    LaunchedEffect(Unit) { close.claim() }
-    val title = @Composable { ReviewTitleRow(metrics, handle, touch, Modifier.focusRequester(close)) { send(ReviewAction.Close) } }
-    val footer = @Composable { if (list.matched > 0) ReviewFooter(review, metrics, send) }
-    Column(Modifier.fillMaxSize()) {
+    val scope = rememberCoroutineScope()
+    val nav = remember(state) { ReviewNavigation(scope, state) }
+    val order = remember(review.problem, review.addition, review.choices.isEmpty(), list, compact) {
+        ReviewOrder(review, list.rows.size, list.filter, compact)
+    }
+    LaunchedEffect(order) { nav.restore(order) }
+    val title = @Composable {
+        ReviewTitleRow(metrics, handle, touch, nav.control(ReviewStop.Close, ReviewAction.Close)) { send(ReviewAction.Close) }
+    }
+    val footer = @Composable { if (list.matched > 0) ReviewFooter(review, metrics, nav, send) }
+    Column(Modifier.fillMaxSize().onPreviewKeyEvent { nav.key(it, order, send) }) {
         if (!compact) title()
         FocusLazyColumn(Modifier.fillMaxWidth().weight(1f), state, tvScale = metrics.scale, topEdgeFade = false,
             contentPadding = PaddingValues(vertical = metrics.gap / 2)) {
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(metrics.gap / 2)) {
                     if (compact) title()
-                    ReviewSummary(review, list, metrics, send)
+                    ReviewSummary(review, list, metrics, nav, send)
                 }
             }
-            itemsIndexed(list.rows, key = { _, row -> row.key }) { _, row ->
-                ReviewStation(row, metrics, review, send)
+            itemsIndexed(list.rows, key = { _, row -> row.key }) { index, row ->
+                ReviewStation(row, metrics, review, nav, index, send)
             }
             if (compact && list.matched > 0) item(key = "add") { footer() }
         }
@@ -81,7 +87,7 @@ internal fun ReviewContent(
 }
 
 @Composable
-private fun ReviewSummary(review: LineupReview, list: ReviewList, m: ReviewMetrics, send: (ReviewAction) -> Unit) {
+private fun ReviewSummary(review: LineupReview, list: ReviewList, m: ReviewMetrics, nav: ReviewNavigation, send: (ReviewAction) -> Unit) {
     val snapshot = review.snapshot
     Text(if (snapshot == null) "US Combined" else list.summary, Modifier.announce(),
         fontSize = m.row, lineHeight = m.line, fontWeight = FontWeight.SemiBold, color = Palette.body)
@@ -95,13 +101,14 @@ private fun ReviewSummary(review: LineupReview, list: ReviewList, m: ReviewMetri
     }
     if (review.addition != null && review.choices.isEmpty()) {
         val undoing = review.saving == ReviewWrite.Undo
-        ReviewButton(if (undoing) "Undoing…" else "Undo last addition", m, review.canUndo, pending = undoing) {
+        ReviewButton(if (undoing) "Undoing…" else "Undo last addition", m, review.canUndo, nav.control(ReviewStop.Undo, ReviewAction.Undo.takeIf { review.canUndo }), pending = undoing) {
             send(ReviewAction.Undo)
         }
     }
     review.problem?.takeUnless { it == ReviewProblem.Add }?.let { problem ->
         Text(problem.message, Modifier.announce(), fontSize = m.row, lineHeight = m.line, color = Palette.danger)
-        if (problem.refresh || problem == ReviewProblem.Read) ReviewButton(if (problem.refresh) "Refresh" else "Try again", m, true) {
+        if (problem.refresh || problem == ReviewProblem.Read) ReviewButton(if (problem.refresh) "Refresh" else "Try again", m, true,
+            nav.control(ReviewStop.Retry, ReviewAction.Refresh)) {
             send(ReviewAction.Refresh)
         }
     }
@@ -111,17 +118,18 @@ private fun ReviewSummary(review: LineupReview, list: ReviewList, m: ReviewMetri
         snapshot == null -> Unit
         list.matched == 0 -> Text(if (snapshot.gaps.isEmpty()) "No channels are missing." else "No suggestions available.",
             Modifier.announce(), color = Palette.text, fontSize = m.row, fontWeight = FontWeight.SemiBold)
-        list.filter -> ReviewFilter(m, review.showAll, review.request == null) { send(ReviewAction.ShowAll) }
+        list.filter -> ReviewFilter(m, review.showAll, review.request == null, nav) { send(ReviewAction.ShowAll) }
     }
 }
 
 @Composable
-private fun ReviewFilter(m: ReviewMetrics, checked: Boolean, enabled: Boolean, toggle: () -> Unit) {
+private fun ReviewFilter(m: ReviewMetrics, checked: Boolean, enabled: Boolean, nav: ReviewNavigation, toggle: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val light = checked || m.tv && focused
     val ink = if (light) Palette.background else Palette.text
     val shape = RoundedCornerShape(50)
-    Row(Modifier.heightIn(min = if (m.tv) 68.dp * m.scale else 48.dp)
+    Row(nav.control(ReviewStop.Filter, ReviewAction.ShowAll.takeIf { enabled })
+        .heightIn(min = if (m.tv) 68.dp * m.scale else 48.dp)
         .onFocusLook { focused = it }.clip(shape)
         .background(if (light) Palette.text else Palette.raised)
         .pointerToggleable(checked, enabled, Role.Checkbox, shape) { toggle() }
@@ -133,7 +141,7 @@ private fun ReviewFilter(m: ReviewMetrics, checked: Boolean, enabled: Boolean, t
 }
 
 @Composable
-private fun ReviewStation(row: ReviewRow, m: ReviewMetrics, review: LineupReview, send: (ReviewAction) -> Unit) {
+private fun ReviewStation(row: ReviewRow, m: ReviewMetrics, review: LineupReview, nav: ReviewNavigation, index: Int, send: (ReviewAction) -> Unit) {
     val gap = row.gap
     val title = "${gap.number} · ${gap.name}"
     val choice = row.choice
@@ -145,7 +153,8 @@ private fun ReviewStation(row: ReviewRow, m: ReviewMetrics, review: LineupReview
     val light = m.tv && focused
     val text = if (light) Palette.background else Palette.text
     val secondary = if (light) Palette.background.copy(alpha = .78f) else Palette.secondary
-    val frame = Modifier.fillMaxWidth().heightIn(min = if (m.tv) 80.dp * m.scale else 48.dp)
+    val action = choice?.takeIf { enabled }?.let { ReviewAction.Choose(gap.number, it.id) }
+    val frame = nav.control(ReviewStop.Source(index), action).fillMaxWidth().heightIn(min = if (m.tv) 80.dp * m.scale else 48.dp)
         .onFocusLook { focused = it }.clip(shape).background(if (light) Palette.text else Palette.raised)
         .then(if (checked && !light) Modifier.border(1.dp, Palette.accent, shape) else Modifier)
     val padding = PaddingValues(horizontal = if (m.tv) 20.dp * m.scale else 14.dp, vertical = if (m.tv) 16.dp * m.scale else 12.dp)
@@ -169,7 +178,8 @@ private fun ReviewStation(row: ReviewRow, m: ReviewMetrics, review: LineupReview
             val detail = "$evidence · " + if (choice.listingNow) "Listing now" else "No current listing"
             val spoken = "$title, ${gap.category}, ${choice.stream}, ${choice.source}, $detail"
             Row(frame.semantics { contentDescription = spoken }
-                .pointerToggleable(checked, enabled, Role.Checkbox, shape) { send(ReviewAction.Choose(gap.number, choice.id)) }
+                .then(if (enabled) Modifier else Modifier.getsFocusBack().focusable())
+                .pointerToggleable(checked, enabled, Role.Checkbox, shape) { action?.let(send) }
                 .padding(padding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * m.scale)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp * m.scale)) {
                     Text(choice.stream, color = text, fontSize = m.row, lineHeight = m.line, fontWeight = FontWeight.SemiBold)
@@ -190,7 +200,7 @@ private fun StationHeading(title: String, gap: LineupGap, m: ReviewMetrics, ink:
 }
 
 @Composable
-private fun ReviewFooter(review: LineupReview, m: ReviewMetrics, send: (ReviewAction) -> Unit) {
+private fun ReviewFooter(review: LineupReview, m: ReviewMetrics, nav: ReviewNavigation, send: (ReviewAction) -> Unit) {
     val count = review.choices.size
     val adding = review.saving == ReviewWrite.Add
     val label = when {
@@ -204,13 +214,14 @@ private fun ReviewFooter(review: LineupReview, m: ReviewMetrics, send: (ReviewAc
             fontSize = m.row, lineHeight = m.line)
         if (count == MaxGapChoices) Text("You can add up to 50 channels at a time.", Modifier.announce(), color = Palette.secondary,
             fontSize = m.meta, lineHeight = m.line)
-        ReviewButton(label, m, count > 0 && review.request == null, pending = adding) { send(ReviewAction.Add) }
+        val enabled = count > 0 && review.request == null
+        ReviewButton(label, m, enabled, nav.control(ReviewStop.Add, ReviewAction.Add.takeIf { enabled }), pending = adding) { send(ReviewAction.Add) }
     }
 }
 
 @Composable
-private fun ReviewButton(label: String, m: ReviewMetrics, enabled: Boolean, pending: Boolean = false, activate: () -> Unit) {
-    val modifier = Modifier.fillMaxWidth().heightIn(min = m.buttonHeight).announce()
+private fun ReviewButton(label: String, m: ReviewMetrics, enabled: Boolean, target: Modifier, pending: Boolean = false, activate: () -> Unit) {
+    val modifier = target.fillMaxWidth().heightIn(min = m.buttonHeight).announce()
         .then(if (pending) Modifier.semantics { disabled() } else Modifier)
     if (m.tv) TvAction(modifier, m.scale, primary = true, enabled = enabled, keepFocus = pending, activate = activate) { ink ->
         Text(label, color = ink, fontSize = m.row, fontWeight = FontWeight.SemiBold)

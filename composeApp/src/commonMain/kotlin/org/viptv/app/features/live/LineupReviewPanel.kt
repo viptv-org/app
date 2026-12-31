@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.viptv.app.components.*
-import org.viptv.app.connection.MaxGapChoices
 import org.viptv.app.state.*
 import org.viptv.app.theme.Palette
 
@@ -74,7 +73,7 @@ internal fun LineupReviewPanel(
     val shown = if (visible) review else last ?: return
     val send = { action: ReviewAction -> if (visible) submit(shown, action) }
     val close = { send(ReviewAction.Close) }
-    DrawerPopup(close) {
+    DrawerPopup(close, dismissOnKeyUp = true) {
         AboveKeyboard {
             val phone = !television && maxWidth < 640.dp
             val scale = if (television) maxWidth / 1920.dp else 1f

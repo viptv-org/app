@@ -3,6 +3,9 @@ package org.viptv.app
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -30,7 +33,9 @@ class LineupReviewUiTest {
         private var frame = 0L
         var exits = 0
         lateinit var window: NavigationEventDispatcher
+        lateinit var pageFocus: FocusManager
         val scene = uiScene(width, height, Density(1f, font)) {
+            pageFocus = LocalFocusManager.current
             window = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
             ViptvTheme(tv, pointer = !tv && width >= 1200) {
                 val state by fixture.controller.state.collectAsState()
@@ -71,7 +76,11 @@ class LineupReviewUiTest {
             until("the review") { fixture.review.open && fixture.review.request == null && focused() == "Close" }
             advance(20)
         }
-        fun down(key: Key, shift: Boolean = false) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown, isShiftPressed = shift)); advance() }
+        fun down(key: Key, shift: Boolean = false) {
+            val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown, isShiftPressed = shift))
+            if (!consumed && !fixture.review.open && key == Key.DirectionDown) pageFocus.moveFocus(FocusDirection.Down)
+            advance()
+        }
         fun up(key: Key, shift: Boolean = false) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp, isShiftPressed = shift)); advance() }
         fun key(key: Key, shift: Boolean = false) { down(key, shift); up(key, shift) }
         override fun close() {
@@ -103,6 +112,91 @@ class LineupReviewUiTest {
                 until("the restored opener") { focused() == "Review missing channels" && !fixture.review.open }
                 assertTrue(action("Other").config[SemanticsProperties.Selected])
                 assertTrue(fixture.review.choices.isEmpty())
+                assertEquals(0, exits)
+            }
+        }
+    }
+
+    @Test fun tvHoldsCommitOnlyOnReleaseAndBackLeavesOneLayerDuringASave() {
+        Organizer(true, 1280, 720).use { ui ->
+            with(ui) {
+                open()
+                key(Key.DirectionUp)
+                assertEquals("Close", focused())
+                key(Key.DirectionDown)
+                assertEquals("Show all missing", focused())
+                key(Key.DirectionCenter)
+                assertTrue(fixture.review.showAll)
+                assertEquals("Show all missing", focused())
+                key(Key.DirectionDown)
+                assertTrue(focused().orEmpty().contains("Harbour News HD"), focused())
+                repeat(3) { down(Key.DirectionCenter) }
+                assertTrue(fixture.review.choices.isEmpty())
+                up(Key.DirectionCenter)
+                assertEquals(mapOf(214 to "blue_1"), fixture.review.choices)
+                key(Key.DirectionRight)
+                assertEquals("Add 1 channel", focused())
+                key(Key.DirectionLeft)
+                assertTrue(focused().orEmpty().contains("Harbour News HD"), focused())
+                down(Key.DirectionCenter)
+                key(Key.DirectionDown)
+                up(Key.DirectionCenter)
+                assertTrue(focused().orEmpty().contains("HBR News"), focused())
+                assertEquals(mapOf(214 to "blue_1"), fixture.review.choices)
+                key(Key.DirectionCenter)
+                assertEquals(mapOf(214 to "green-2"), fixture.review.choices)
+                key(Key.DirectionDown)
+                assertTrue(focused().orEmpty().contains("Orchard Sport"), focused())
+                key(Key.DirectionCenter)
+                assertEquals(mapOf(214 to "green-2"), fixture.review.choices)
+                key(Key.DirectionRight)
+                val finish = CompletableDeferred<Unit>()
+                fixture.respondToReview = { finish.await(); respond("{}", HttpStatusCode.BadRequest) }
+                repeat(3) { down(Key.DirectionCenter) }
+                assertEquals(1, fixture.bodies.size)
+                up(Key.DirectionCenter)
+                assertEquals("Adding…", focused())
+                repeat(2) { key(Key.DirectionCenter) }
+                assertEquals(2, fixture.bodies.size)
+                repeat(3) { down(Key.Escape) }
+                assertTrue(fixture.review.open)
+                up(Key.Escape)
+                until("the opener after dismissal") { focused() == "Review missing channels" && !fixture.review.open }
+                key(Key.DirectionDown)
+                val moved = focused()
+                assertNotEquals("Review missing channels", moved)
+                fixture.clock.act { finish.complete(Unit) }
+                until("the organizer message") { shows("Could not add channels. Try again.") }
+                assertEquals(moved, focused())
+                assertEquals(0, exits)
+                assertFalse(fixture.review.open)
+                key(Key.Escape)
+                assertEquals(1, exits)
+            }
+        }
+    }
+
+    @Test fun tabAndShiftTabStayInsideThePanelAndSpaceAndEnterToggleOnlyTheirFocusedSource() {
+        Organizer(false, 1440, 900).use { ui ->
+            with(ui) {
+                open()
+                key(Key.Tab, shift = true)
+                assertTrue(focused().orEmpty().contains("HBR News"), focused())
+                key(Key.Spacebar)
+                assertEquals(ToggleableState.On, action("HBR News").config[SemanticsProperties.ToggleableState])
+                key(Key.Tab)
+                assertEquals("Add 1 channel", focused())
+                key(Key.Tab)
+                assertEquals("Close", focused())
+                key(Key.Tab)
+                key(Key.Tab)
+                assertTrue(focused().orEmpty().contains("Harbour News HD"), focused())
+                key(Key.Enter)
+                assertEquals(mapOf(214 to "blue_1"), fixture.review.choices)
+                key(Key.Spacebar)
+                assertTrue(fixture.review.choices.isEmpty())
+                window.back()
+                until("the section after system Back") { !fixture.review.open && focused() == "Review missing channels" }
                 assertEquals(0, exits)
             }
         }
