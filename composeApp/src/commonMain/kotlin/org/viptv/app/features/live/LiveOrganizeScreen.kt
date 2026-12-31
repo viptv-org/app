@@ -116,6 +116,7 @@ internal fun LiveOrganizeScreen(
     onPinEpg: (channelId: String, epgId: String?) -> Unit,
     onStartHealthCheckScoped: ((String?) -> Unit)? = null,
     onCancelHealthCheck: (() -> Unit)? = null,
+    reviewControls: ReviewControls? = null,
 ) {
     var tab by remember { mutableStateOf(OrganizeTab.Categories) }
     var search by remember { mutableStateOf("") }
@@ -240,6 +241,7 @@ internal fun LiveOrganizeScreen(
                     SegmentedControl(
                         labels = OrganizeTab.entries.map { it.label },
                         selected = tab.ordinal,
+                        entry = reviewControls?.section,
                         select = { index -> tab = OrganizeTab.entries[index] },
                     )
                 }
@@ -382,6 +384,11 @@ internal fun LiveOrganizeScreen(
                     }
 
                     OrganizeTab.Lineup -> {
+                        if (reviewControls != null && state.review != null && state.review.problem?.refused != true) {
+                            item(key = "review-gaps") {
+                                ReviewEntry(reviewControls, state, null)
+                            }
+                        }
                         item(key = "lineup-presets") {
                             Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
                                 Column(

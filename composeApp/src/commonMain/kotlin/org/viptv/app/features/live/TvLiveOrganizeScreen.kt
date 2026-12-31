@@ -56,6 +56,7 @@ internal fun TvLiveOrganizeScreen(
     onPollHealthCheck: () -> Unit,
     onRunEpgHeal: (Boolean) -> Unit,
     onCancelHealthCheck: (() -> Unit)? = null,
+    reviewControls: ReviewControls? = null,
 ) {
     var section by remember { mutableStateOf(TvOrganizeSection.ModeAndLineup) }
     var search by remember { mutableStateOf("") }
@@ -66,7 +67,7 @@ internal fun TvLiveOrganizeScreen(
     var sensitivity by remember { mutableStateOf("balanced") }
     var preserveExisting by remember { mutableStateOf(false) }
 
-    val initialTab = remember { FocusRequester() }
+    val initialTab = reviewControls?.section ?: remember { FocusRequester() }
     LaunchedEffect(Unit) {
         repeat(15) {
             withFrameNanos { }
@@ -235,6 +236,11 @@ internal fun TvLiveOrganizeScreen(
                                     scale = scale,
                                     modifier = Modifier.weight(1f),
                                 ) { onUpdateSettings(state.settings.copy(autoEpgHeal = !state.settings.autoEpgHeal)) }
+                            }
+                        }
+                        if (reviewControls != null && state.review != null && state.review.problem?.refused != true) {
+                            item(key = "review-gaps") {
+                                ReviewEntry(reviewControls, state, scale)
                             }
                         }
                         item(key = "tv-sensitivity") {
