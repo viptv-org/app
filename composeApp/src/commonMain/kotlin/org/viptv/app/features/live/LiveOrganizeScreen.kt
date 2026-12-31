@@ -12,6 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,6 +119,7 @@ internal fun LiveOrganizeScreen(
     onPinEpg: (channelId: String, epgId: String?) -> Unit,
     onStartHealthCheckScoped: ((String?) -> Unit)? = null,
     onCancelHealthCheck: (() -> Unit)? = null,
+    reviewControls: ReviewControls? = null,
 ) {
     var tab by remember { mutableStateOf(OrganizeTab.Categories) }
     var search by remember { mutableStateOf("") }
@@ -240,6 +244,7 @@ internal fun LiveOrganizeScreen(
                     SegmentedControl(
                         labels = OrganizeTab.entries.map { it.label },
                         selected = tab.ordinal,
+                        entry = reviewControls?.section,
                         select = { index -> tab = OrganizeTab.entries[index] },
                     )
                 }
@@ -382,6 +387,11 @@ internal fun LiveOrganizeScreen(
                     }
 
                     OrganizeTab.Lineup -> {
+                        if (reviewControls != null && state.review != null && state.review.problem?.refused != true) {
+                            item(key = "review-gaps") {
+                                ReviewEntry(reviewControls, state, null)
+                            }
+                        }
                         item(key = "lineup-presets") {
                             Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
                                 Column(
@@ -540,7 +550,7 @@ private fun StatusBanner(message: String, isError: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(if (isError) Lucide.CircleAlert else Lucide.CircleCheck, null, Modifier.size(16.dp), tint = ink)
-        Text(message, fontSize = 13.sp, color = ink, modifier = Modifier.weight(1f))
+        Text(message, fontSize = 13.sp, color = ink, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

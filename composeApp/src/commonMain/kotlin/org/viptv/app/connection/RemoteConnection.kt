@@ -552,6 +552,9 @@ open class RemoteConnection(
         return decode(authenticatedResponse(path, method, body))
     }
 
+    internal suspend fun postOnce(path: String, body: JsonObject): JsonElement =
+        decode(authenticatedResponse(path, HttpMethod.Post, body, retryAfterRefresh = false))
+
     internal suspend fun homeScreenRow(question: JsonObject): JsonElement = requestJson("/api/v4/home-screen", HttpMethod.Post, question)
 
     internal suspend fun identityCall(): JsonObject {
@@ -627,7 +630,7 @@ open class RemoteConnection(
     }
 
     private suspend fun authenticatedResponse(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null,
-        timeoutMillis: Long? = null): HttpResponse {
+        timeoutMillis: Long? = null, retryAfterRefresh: Boolean = true): HttpResponse {
         require(path.startsWith("/api/") && !path.contains('\\'))
         ensureOpen()
         val version = refreshVersion
@@ -637,6 +640,7 @@ open class RemoteConnection(
             refreshAfterUnauthorized(version)
             currentCoroutineContext().ensureActive()
             ensureOpen()
+            if (!retryAfterRefresh) throw RemoteFailure(401, "Request refused. Try again.")
             response = send(path, method, body, accessToken, csrf, timeoutMillis)
         }
         return response

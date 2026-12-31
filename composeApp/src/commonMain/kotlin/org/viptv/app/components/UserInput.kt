@@ -63,20 +63,20 @@ fun UserInputRoot(report: () -> Unit, content: @Composable () -> Unit) {
 // A popup or dialog is its own window: the root never sees its input or Back, so every one goes through these.
 @Composable
 internal fun InputPopup(onDismissRequest: () -> Unit, properties: PopupProperties = PopupProperties(focusable = true),
-    alignment: Alignment = Alignment.TopStart, offset: IntOffset = IntOffset.Zero, content: @Composable () -> Unit) {
+    alignment: Alignment = Alignment.TopStart, offset: IntOffset = IntOffset.Zero, dismissOnKeyUp: Boolean = false, content: @Composable () -> Unit) {
     TakesInput(properties.focusable) {
         Popup(alignment = alignment, offset = offset, onDismissRequest = onDismissRequest, properties = properties) {
-            PopupContent(onDismissRequest, properties.focusable, content)
+            PopupContent(onDismissRequest, properties.focusable, dismissOnKeyUp, content)
         }
     }
 }
 
 @Composable
 internal fun InputPopup(popupPositionProvider: PopupPositionProvider, onDismissRequest: () -> Unit,
-    properties: PopupProperties = PopupProperties(focusable = true), content: @Composable () -> Unit) {
+    properties: PopupProperties = PopupProperties(focusable = true), dismissOnKeyUp: Boolean = false, content: @Composable () -> Unit) {
     TakesInput(properties.focusable) {
         Popup(popupPositionProvider = popupPositionProvider, onDismissRequest = onDismissRequest, properties = properties) {
-            PopupContent(onDismissRequest, properties.focusable, content)
+            PopupContent(onDismissRequest, properties.focusable, dismissOnKeyUp, content)
         }
     }
 }
@@ -96,10 +96,10 @@ private fun TakesBack(takesBack: Boolean, window: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PopupContent(dismiss: () -> Unit, focusable: Boolean, content: @Composable () -> Unit) {
+private fun PopupContent(dismiss: () -> Unit, focusable: Boolean, dismissOnKeyUp: Boolean, content: @Composable () -> Unit) {
     WindowInUse(focusable)
     PopupTouches(dismiss.takeIf { focusable })
-    WindowContent(Modifier.closesOnBack(focusable, close = dismiss), content)
+    WindowContent(Modifier.closesOnBack(focusable, dismissOnKeyUp = dismissOnKeyUp, close = dismiss), content)
 }
 
 @Composable

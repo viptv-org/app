@@ -72,7 +72,8 @@ internal fun SegmentedControl(labels: List<String>, selected: Int, select: (Int)
         val inset = when { tv -> 28.dp * scale; fit.natural -> SegmentInset; else -> SegmentInsetMinimum }
         val own = remember(labels.size) { List(labels.size) { FocusRequester() } }
         val segment: @Composable (Int, Modifier) -> Unit = { index, place ->
-            Segment(labels[index], index == selected, tv, scale, place, inset, height, track, fit.oneLine,
+            val target = if (!tv && index == selected && entry != null) place.focusRequester(entry) else place
+            Segment(labels[index], index == selected, tv, scale, target, inset, height, track, fit.oneLine,
                 if (index == selected) entry ?: own[index] else own[index], down, up) { select(index) }
         }
         val frame = Modifier.then(if (fit.natural) Modifier else Modifier.fillMaxWidth()).heightIn(min = height)

@@ -21,6 +21,8 @@ data class LiveOrganizeState(
     val busy: Boolean = false,
     val notice: String? = null,
     val error: String? = null,
+    val review: LineupReview? = null,
+    val reviewSupported: Boolean = false,
 ) {
     internal val unreadHealth: PartRead? get() = healthRead.takeIf { healthStatus == null }
     internal val refreshedHealth: PartRead? get() = healthRead.takeIf { healthStatus != null }
@@ -34,6 +36,7 @@ private fun ApplicationController.runLiveOrganize(
     form: MutationTarget? = null,
     block: suspend (RemoteConnection) -> Unit,
 ) {
+    if (mutable.value.liveOrganize.review?.saving != null) return
     val remote = try { liveOrganizeRemote() } catch (error: Exception) {
         updateState { it.copy(liveOrganize = it.liveOrganize.copy(busy = false, error = failureMessage(error))) }
         return
@@ -101,6 +104,8 @@ private suspend fun ApplicationController.refreshLiveAfterOrganize(clearConnecti
 
 fun ApplicationController.loadLiveOrganize() {
     pollLiveHealth()
+    val profile = mutable.value.selectedProfile
+    val epoch = connection?.accountAccessEpoch
     runLiveOrganize { remote ->
         val settingsBeforeLoad = mutable.value.liveOrganize.settings
         val (settings, categories, lineups) = coroutineScope {
@@ -109,11 +114,14 @@ fun ApplicationController.loadLiveOrganize() {
             val lineupsJob = async { remote.liveLineups() }
             LiveOrganizeSnapshot(settingsJob.await(), categoriesJob.await(), lineupsJob.await())
         }
-        if (connection === remote) {
+        if (connection === remote && remote.accountAccessEpoch == epoch && mutable.value.selectedProfile == profile) {
             updateState { next ->
+                val saved = if (next.liveOrganize.settings === settingsBeforeLoad) settings else next.liveOrganize.settings
                 next.copy(
                     liveOrganize = next.liveOrganize.copy(
-                        settings = if (next.liveOrganize.settings === settingsBeforeLoad) settings else next.liveOrganize.settings,
+                        settings = saved,
+                        review = next.lineupReviewOffer(remote, saved, lineups.gapReview == true),
+                        reviewSupported = lineups.gapReview != null,
                         categories = categories,
                         presets = lineups.presets,
                         customCategories = lineups.customCategories,
@@ -152,6 +160,7 @@ private suspend fun ApplicationController.saveLiveViewSettings(
         updateState { next ->
             next.copy(liveOrganize = next.liveOrganize.copy(settings = saved, notice = label, error = null))
         }
+        if (saved.mode != base.mode || saved.activeLineupId != base.activeLineupId) recheckLineupReview(remote)
         val clearConnection = saved.mode == "combined" || saved.mode == "lineup" || saved.combineSources
         refreshLiveAfterOrganize(clearConnection = clearConnection)
     }
@@ -301,12 +310,14 @@ fun ApplicationController.applyLiveLineup(
             next.copy(
                 liveOrganize = next.liveOrganize.copy(
                     settings = next.liveOrganize.settings.copy(mode = "lineup", activeLineupId = lineupId),
+                    review = null,
                     preview = applied,
                     notice = "Lineup rebuilt: ${applied.matchedChannels} / ${applied.totalLineupChannels} channels active.",
                     error = null,
                 ),
             )
         }
+        recheckLineupReview(remote)
         refreshLiveAfterOrganize(clearConnection = true)
     }
 }

@@ -23,8 +23,7 @@ import org.viptv.app.connection.newRecoveryCode
 import org.viptv.app.connection.stepUp
 import org.viptv.app.connection.unlockParent
 import org.viptv.app.connection.updateAccount
-import org.viptv.app.features.live.LiveOrganizeScreen
-import org.viptv.app.features.live.TvLiveOrganizeScreen
+import org.viptv.app.features.live.LiveOrganizer
 
 @Composable
 internal fun SettingsRoute(state: ApplicationState, controller: ApplicationController, browser: Boolean, television: Boolean, compact: Boolean = false,
@@ -86,40 +85,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val xtreamManageNote = unread.sources?.note ?: state.sourcesReadOnlyNote(xtreamReadOnly)
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
     if (organizeOpen && !state.localMode) {
-        if (television) TvLiveOrganizeScreen(
-            state = state.liveOrganize,
-            onClose = { organizeOpen = false },
-            onRefresh = controller::loadLiveOrganize,
-            onUpdateSettings = controller::updateLiveViewSettings,
-            onToggleCategory = controller::toggleLiveCategoryHidden,
-            onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
-            onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
-            onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
-            onStartHealthCheck = { controller.startLiveHealthCheck() },
-            onRefreshHealthCheck = controller::askForLiveHealth,
-            onPollHealthCheck = controller::pollLiveHealth,
-            onRunEpgHeal = controller::runLiveEpgHeal,
-            onCancelHealthCheck = controller::cancelLiveHealthCheck,
-        ) else LiveOrganizeScreen(
-            state = state.liveOrganize,
-            onClose = { organizeOpen = false },
-            onRefresh = controller::loadLiveOrganize,
-            onUpdateSettings = controller::updateLiveViewSettings,
-            onToggleCategory = controller::toggleLiveCategoryHidden,
-            onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
-            onRenameCategory = controller::renameLiveCategory,
-            onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
-            onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
-            onCreateCustomCategory = { name, saved -> controller.createLiveCustomCategory(name, onSaved = saved) },
-            onDeleteCustomCategory = controller::deleteLiveCustomCategory,
-            onStartHealthCheck = { controller.startLiveHealthCheck() },
-            onRefreshHealthCheck = controller::askForLiveHealth,
-            onPollHealthCheck = controller::pollLiveHealth,
-            onRunEpgHeal = controller::runLiveEpgHeal,
-            onPinEpg = controller::pinLiveEpg,
-            onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },
-            onCancelHealthCheck = controller::cancelLiveHealthCheck,
-        )
+        LiveOrganizer(state.liveOrganize, controller, television) { organizeOpen = false }
         return
     }
     ReadMissingSettings(state, controller, pageReadsAddons = browser && !television)
