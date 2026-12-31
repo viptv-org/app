@@ -7,22 +7,45 @@ import kotlin.test.*
 
 private const val scope = "https://media.example/media/viewer/token/"
 private const val index = scope + "index.m3u8"
+private const val master = scope + "master.m3u8"
+private const val audio = scope + "audio.m3u8"
 private const val refusal = """{"error":{"code":"compatible_delivery_required"}}"""
 
 class BrowserHlsErrorsTest {
     @Test fun aRefusalIsRecognizedAtManifestLoadAndOnAChildPlaylistBeforeHlsDeclaresItFatal() {
-        for (child in listOf(false, true)) {
-            val input = PlaybackInput("id", if (child) scope + "master.m3u8" else index)
+        for ((entry, detail, refused) in listOf(
+            Triple(index, "manifestLoadError", index),
+            Triple(master, "manifestLoadError", master),
+            Triple(master, "levelLoadError", index),
+            Triple(master, "audioTrackLoadError", audio),
+        )) {
+            val input = PlaybackInput("id", entry)
             var retries = 0
             input.retryWithVideoConversion = { retries++ }
             val errors = BrowserHlsErrors(input) { fail("A refused copy should reopen before failing") }
             val hls = testHls()
             errors.attach(hls)
-            signal(hls, !child, if (child) "levelLoadError" else "manifestLoadError", index, index, 406, refusal)
+            signal(hls, detail == "manifestLoadError", detail, refused, refused, 406, refusal)
             errors.mediaFailed(4)
             assertEquals(1, retries)
             errors.close()
             assertFalse(listening(hls))
+        }
+    }
+
+    @Test fun aPlayRejectionOrMediaErrorBeforeThePlaylistEventCannotHideTheRefusal() {
+        for (code in listOf(null, 2, 4)) {
+            val input = PlaybackInput("id", master)
+            var retries = 0
+            input.retryWithVideoConversion = { retries++ }
+            val errors = BrowserHlsErrors(input) { fail("The HLS response still owns this error") }
+            val hls = testHls()
+            errors.attach(hls)
+            try {
+                errors.mediaFailed(code)
+                signal(hls, false, "levelLoadError", index, index, 406, refusal)
+                assertEquals(1, retries)
+            } finally { errors.close() }
         }
     }
 
@@ -46,9 +69,27 @@ class BrowserHlsErrorsTest {
         failure(body = "Not Acceptable")
         failure(body = """{"error":{"code":"other"}}""")
         failure(detail = "fragLoadError")
+        failure(detail = "audioTrackLoadError", requested = audio, received = audio)
+        failure(detail = "levelLoadError", requested = master, received = master)
+        failure(requested = master, received = master)
+        failure(requested = scope + "index_vtt.m3u8", received = scope + "index_vtt.m3u8")
         failure(requested = scope + "segment-1.ts")
         failure(received = "https://elsewhere.example/index.m3u8")
         failure(received = index.replace("viewer", "other"))
+    }
+
+    @Test fun anUnconfirmedMediaErrorEventuallyFailsWithoutProbingUnderHlsJs() = runTest {
+        val input = PlaybackInput("id", master)
+        val outcome = CompletableDeferred<Boolean>()
+        input.retryWithVideoConversion = { outcome.complete(true) }
+        val errors = BrowserHlsErrors(input) { outcome.complete(false) }
+        val probe = interceptPlaylist(index, refusal)
+        try {
+            errors.attach(testHls())
+            errors.mediaFailed(4)
+            assertFalse(outcome.await())
+            assertEquals(0, probeCount(probe))
+        } finally { errors.close(); releaseProbe(probe) }
     }
 
     @Test fun aHiddenNativeErrorChecksJustTheOwnedIndexOnceWithoutCredentials() = runTest {
