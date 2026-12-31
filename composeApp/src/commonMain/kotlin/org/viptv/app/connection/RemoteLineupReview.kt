@@ -7,6 +7,8 @@ import kotlinx.serialization.json.*
 internal const val ReviewLineupId = "US_Combined"
 internal const val MaxGapChoices = 50
 private const val GapsPath = "/api/iptv/live/lineups/gaps"
+internal const val AddLineupGapsPath = "$GapsPath/apply"
+internal const val UndoLineupGapsPath = "$GapsPath/undo"
 
 internal enum class MatchEvidence { Name, Alias, Platform }
 
@@ -41,7 +43,7 @@ internal class LineupAddition(val added: Int, val undo: String)
 
 internal suspend fun RemoteConnection.addLineupGaps(snapshot: LineupGaps, choices: Map<Int, String>): LineupAddition {
     require(choices.size in 1..MaxGapChoices && choices.all { (number, id) -> snapshot.offers(number, id) })
-    val result = postOnce("$GapsPath/apply", buildJsonObject {
+    val result = postOnce(AddLineupGapsPath, buildJsonObject {
         put("lineup_id", ReviewLineupId)
         put("revision", snapshot.revision)
         putJsonArray("choices") {
@@ -59,7 +61,7 @@ internal suspend fun RemoteConnection.addLineupGaps(snapshot: LineupGaps, choice
 }
 
 internal suspend fun RemoteConnection.undoLineupAddition(batch: LineupAddition): Int {
-    val result = postOnce("$GapsPath/undo", buildJsonObject {
+    val result = postOnce(UndoLineupGapsPath, buildJsonObject {
         put("lineup_id", ReviewLineupId)
         put("undo", batch.undo)
     }).record()

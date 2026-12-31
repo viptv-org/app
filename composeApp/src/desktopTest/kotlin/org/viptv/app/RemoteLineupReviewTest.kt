@@ -1,9 +1,12 @@
 package org.viptv.app
 
 import io.ktor.client.engine.mock.*
+import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
-import kotlinx.serialization.json.*
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.*
 import kotlin.test.*
 
@@ -136,6 +139,30 @@ class RemoteLineupReviewTest {
             }
         } finally {
             remote.close()
+        }
+    }
+
+    @Test fun nativeTransportDoesNotSendASaveAgainWhenTheServerTimesOut() = runBlocking {
+        val sent = EngineRequests<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext(ReviewPath) { exchange ->
+            exchange.use {
+                it.requestBody.readBytes()
+                sent += it.requestURI.path
+                it.sendResponseHeaders(408, -1)
+            }
+        }
+        server.start()
+        try {
+            platformClient().use { client ->
+                for (path in listOf("$ReviewPath/apply", "$ReviewPath/undo")) {
+                    val response = client.post("http://127.0.0.1:${server.address.port}$path") { setBody("{}") }
+                    assertEquals(HttpStatusCode.RequestTimeout, response.status)
+                }
+            }
+            assertEquals(listOf("$ReviewPath/apply", "$ReviewPath/undo"), sent.snapshot())
+        } finally {
+            server.stop(0)
         }
     }
 }
