@@ -129,7 +129,7 @@ internal fun ApplicationController.lineupReview(shown: LineupReview, action: Rev
         ReviewAction.Close -> setReview(active, active.dismissed().takeUnless { active.problem?.refused == true })
         ReviewAction.Refresh -> if (shown.problem == ReviewProblem.Read || shown.problem?.refresh == true) {
             readLineupGaps(remote, shown)
-            if (shown.problem.refresh && state.screen == Screen.Live) reloadLiveDirectory()
+            if (shown.problem.refresh) refreshReviewedDirectory()
         }
         ReviewAction.Add -> if (shown.choices.isNotEmpty() && shown.snapshot != null) saveGaps(remote, shown, ReviewWrite.Add)
         ReviewAction.Undo -> if (shown.canUndo) saveGaps(remote, shown, ReviewWrite.Undo)
@@ -193,8 +193,13 @@ private fun ApplicationController.saveGaps(remote: RemoteConnection, shown: Line
         val completed = saved?.copy(request = null, choices = emptyMap(), snapshot = null) ?: return@launch
         setReview(current() ?: return@launch, completed)
         if (completed.open) readLineupGaps(remote, completed)
-        if (mutable.value.screen == Screen.Live) reloadLiveDirectory()
+        refreshReviewedDirectory()
     }
+}
+
+private fun ApplicationController.refreshReviewedDirectory() {
+    if (mutable.value.screen == Screen.Live) reloadLiveDirectory()
+    else updateState { it.unanswered(Screen.Live) }
 }
 
 private fun ApplicationController.failReview(remote: RemoteConnection, shown: LineupReview, error: Throwable) {
@@ -204,7 +209,11 @@ private fun ApplicationController.failReview(remote: RemoteConnection, shown: Li
     val problem = when (failure?.status) {
         403 -> ReviewProblem.Forbidden
         404 -> ReviewProblem.Unavailable
-        409 -> if (shown.saving == ReviewWrite.Undo) ReviewProblem.InvalidUndo else ReviewProblem.Changed
+        409 -> when (shown.saving) {
+            ReviewWrite.Add -> ReviewProblem.Changed
+            ReviewWrite.Undo -> ReviewProblem.InvalidUndo
+            null -> ReviewProblem.Read
+        }
         400, 401, 429 -> when (shown.saving) {
             ReviewWrite.Add -> ReviewProblem.Add
             ReviewWrite.Undo -> ReviewProblem.Undo

@@ -383,4 +383,67 @@ class LineupReviewControllerTest {
             assertEquals("local", state.liveQuery.group_id)
         }
     }
+
+    @Test fun aBusyReadAfterEachSuccessfulWriteKeepsItsResultAndRetriesOnlyTheRead() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            load()
+            send(Open)
+            send(Choose(214, "blue_1"))
+            respondToReview = { path ->
+                when (path) {
+                    "$ReviewPath/apply" -> respond("""{"added":1,"undo":"current"}""")
+                    "$ReviewPath/undo" -> respond("""{"removed":1}""")
+                    else -> respond("{}", HttpStatusCode.Conflict)
+                }
+            }
+            send(Add)
+            assertEquals(ReviewProblem.Read, review.problem)
+            assertEquals("Added 1 channel.", review.result)
+            assertTrue(review.canUndo)
+            send(Refresh)
+            assertTrue(review.canUndo)
+            send(Undo)
+            assertEquals(ReviewProblem.Read, review.problem)
+            assertEquals("Removed 1 channel.", review.result)
+            assertFalse(review.canUndo)
+            respondToReview = { respond(gapsJson(Harbour)) }
+            send(Refresh)
+            assertNull(review.problem)
+            assertEquals("Removed 1 channel.", review.result)
+            assertEquals(listOf("$ReviewPath/apply", "$ReviewPath/undo"),
+                bodies.snapshot().map { it.first }.filterNot { it == ReviewPath })
+        }
+    }
+
+    @Test fun backFromSettingsReloadsTheFilteredGuideAfterBothAddAndUndo() = ReviewFixture().use { fixture ->
+        with(fixture) {
+            val query = state.liveQuery
+            clock.act { controller.refreshLive() }
+            assertEquals(1, directories.size)
+            load()
+            respondToReview = { path ->
+                when (path) {
+                    "$ReviewPath/apply" -> respond("""{"added":1,"undo":"from_settings"}""")
+                    "$ReviewPath/undo" -> respond("""{"removed":1}""")
+                    else -> respond(gapsJson(Harbour))
+                }
+            }
+            for (action in listOf(Add, Undo)) {
+                clock.act {
+                    controller.updateState { it.copy(screen = Screen.Settings, navBack = listOf(it.captureBackEntry(Screen.Live))) }
+                }
+                send(Open)
+                if (action == Add) send(Choose(214, "blue_1"))
+                send(action)
+                send(Close)
+                assertEquals(Screen.Settings, state.screen)
+                clock.act { controller.navigateBack() }
+                assertEquals(Screen.Live, state.screen)
+                assertEquals(if (action == Add) 2 else 3, directories.size)
+                assertEquals(query, state.liveQuery)
+                assertTrue(state.liveFavoritesOnly)
+                assertEquals(setOf("unchanged"), state.liveFavorites)
+            }
+        }
+    }
 }
