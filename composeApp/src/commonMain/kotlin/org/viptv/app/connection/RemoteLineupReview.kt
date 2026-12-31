@@ -5,6 +5,7 @@ import io.ktor.http.HttpMethod
 import kotlinx.serialization.json.*
 
 internal const val ReviewLineupId = "US_Combined"
+internal const val MaxGapChoices = 50
 private const val GapsPath = "/api/iptv/live/lineups/gaps"
 
 internal enum class MatchEvidence { Name, Alias, Platform }
@@ -30,7 +31,40 @@ internal class LineupGap(
 )
 
 @Immutable
-internal class LineupGaps(val revision: String, val gaps: List<LineupGap>)
+internal class LineupGaps(val revision: String, val gaps: List<LineupGap>) {
+    fun offers(number: Int, id: String): Boolean =
+        gaps.getOrNull(gaps.binarySearchBy(number) { it.number })?.choices?.any { it.id == id } == true
+}
+
+@Immutable
+internal class LineupAddition(val added: Int, val undo: String)
+
+internal suspend fun RemoteConnection.addLineupGaps(snapshot: LineupGaps, choices: Map<Int, String>): LineupAddition {
+    require(choices.size in 1..MaxGapChoices && choices.all { (number, id) -> snapshot.offers(number, id) })
+    val result = postOnce("$GapsPath/apply", buildJsonObject {
+        put("lineup_id", ReviewLineupId)
+        put("revision", snapshot.revision)
+        putJsonArray("choices") {
+            choices.entries.sortedBy { it.key }.forEach { (number, id) ->
+                addJsonObject {
+                    put("number", number)
+                    put("id", id)
+                }
+            }
+        }
+    }).record()
+    val added = result.number("added")
+    if (added != choices.size) invalid()
+    return LineupAddition(added, result.token("undo"))
+}
+
+internal suspend fun RemoteConnection.undoLineupAddition(batch: LineupAddition): Int {
+    val result = postOnce("$GapsPath/undo", buildJsonObject {
+        put("lineup_id", ReviewLineupId)
+        put("undo", batch.undo)
+    }).record()
+    return result.number("removed").takeIf { it == batch.added } ?: invalid()
+}
 
 internal suspend fun RemoteConnection.lineupGaps(): LineupGaps = runWorker {
     val result = call(GapsPath, HttpMethod.Post, buildJsonObject { put("lineup_id", ReviewLineupId) }).record()

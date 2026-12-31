@@ -79,4 +79,46 @@ class RemoteLineupReviewTest {
             remote.close()
         }
     }
+
+    @Test fun onlyTheReviewedChoicesAndTheMatchingUndoAreSentOnceWithTheCurrentSession() = ControllerClock().use { clock ->
+        val writes = EngineRequests<String>()
+        var refuse = true
+        val remote = RemoteConnection("https://watch.example", LineupReviewStore, clock.server { request ->
+            when (val path = request.url.encodedPath) {
+                "/api/auth/me" -> respond("""{"csrf_token":"first"}""")
+                "/api/auth/status" -> respond("""{"authenticated":true,"csrf_token":"second"}""")
+                "/api/auth/refresh" -> respond("""{"csrf_token":"refreshed"}""")
+                ReviewPath -> respond(gapsJson(Harbour, Orchard))
+                else -> {
+                    writes += "${request.method.value} $path ${request.headers["x-csrf-token"]} ${(request.body as TextContent).text}"
+                    when {
+                        refuse -> respond("{}", HttpStatusCode.Unauthorized)
+                        path == "$ReviewPath/apply" -> respond("""{"added":1,"undo":"batch_1"}""")
+                        path == "$ReviewPath/undo" -> respond("""{"removed":1}""")
+                        else -> error("Unexpected endpoint")
+                    }
+                }
+            }
+        }, browserMode = true)
+        try {
+            clock.act {
+                remote.identityCall()
+                val snapshot = remote.lineupGaps()
+                for (invalid in listOf(emptyMap(), mapOf(215 to "blue_1"), mapOf(214 to "unknown"))) {
+                    assertFailsWith<IllegalArgumentException> { remote.addLineupGaps(snapshot, invalid) }
+                }
+                val choices = mapOf(214 to "green-2")
+                assertEquals(401, assertFailsWith<RemoteFailure> { remote.addLineupGaps(snapshot, choices) }.status)
+                refuse = false
+                val batch = remote.addLineupGaps(snapshot, choices)
+                assertEquals(1, batch.added)
+                assertEquals(1, remote.undoLineupAddition(batch))
+            }
+            val add = """{"lineup_id":"US_Combined","revision":"snapshot_1","choices":[{"number":214,"id":"green-2"}]}"""
+            assertEquals(listOf("POST $ReviewPath/apply first $add", "POST $ReviewPath/apply refreshed $add",
+                """POST $ReviewPath/undo refreshed {"lineup_id":"US_Combined","undo":"batch_1"}"""), writes.snapshot())
+        } finally {
+            remote.close()
+        }
+    }
 }
