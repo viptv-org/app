@@ -15,6 +15,9 @@ class WebHlsRecoveryTest {
     private val source = SourceCandidate("chosen", "addon:1", "Chosen")
     private val other = SourceCandidate("other", "addon:2", "Other")
     private val movie = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "addon:1", title = "Movie", badges = emptyList())
+    private val series = movie.copy(identity = MediaIdentity("series", "series", emptyList()))
+    private fun episode(number: Long) = series.copy(identity = MediaIdentity("episode-$number", "series", emptyList(),
+        EpisodeCoordinates("aired", 1, number)), parent_identity = series.identity, direct_play = true)
     private enum class Conversion { Encode, Refuse, Starting, Copy }
 
     private inner class Browser(platform: ClientPlatform) {
@@ -33,6 +36,10 @@ class WebHlsRecoveryTest {
         private val client = clock.server { request ->
             val path = request.url.encodedPath
             val json = headersOf(HttpHeaders.ContentType, "application/json")
+            if (path == "/api/streams") return@server respond(
+                """{"done":true,"streams":[{"id":"fresh","name":"Chosen","source_addon_id":"addon:1"}]}""", headers = json)
+            if (path.endsWith("/source-ranking")) return@server respond(
+                """{"streams":[{"id":"fresh"}],"best_match_id":"fresh","best_match_ids":["fresh"]}""", headers = json)
             val payload = if (path == "/api/playback" && request.method == HttpMethod.Post) {
                 val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                 requests += body
@@ -62,6 +69,7 @@ class WebHlsRecoveryTest {
         }
         val app = ApplicationController(clock.scope, fixture.store, playbackPlatform = platform).apply {
             connection = RemoteConnection("https://watch.example", fixture.store, client, browserMode = true)
+            capability = { DeviceCapability() }
             leaseOpener = PlaybackLeaseOpener { remote, candidate, profile, gateway, position, stage ->
                 remote.openPlayback(candidate, profile, buildJsonObject {
                     put("platform", "web"); put("can_play_direct", false)
@@ -72,6 +80,25 @@ class WebHlsRecoveryTest {
                 sources = listOf(source, other), preferences = PreferencesSnapshot())
         }
         fun current() = assertNotNull(app.state.value.playback)
+        fun switchEpisode(refuseOutgoing: Boolean = false): PlaybackInput {
+            clock.act {
+                app.updateState { it.copy(sourceTitle = episode(1)) }
+                app.playSource(source)
+            }
+            val previous = current()
+            clock.act {
+                app.observePlaybackFor(previous, PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
+                app.observePlaybackFor(previous, previous.mediaProgress(36_500, 3_600_000))
+                app.setPlaybackPaused(true)
+                app.updateState { it.copy(detail = DetailSnapshot(series, episodes = listOf(episode(1), episode(2)))) }
+                app.choosePlayerEpisode(episode(2))
+                if (refuseOutgoing) assertNotNull(previous.retryWithVideoConversion).invoke()
+            }
+            assertEquals(episode(2), app.state.value.sourceTitle)
+            assertEquals("lease-2", current().id)
+            assertEquals(EpisodeSwitchPhase.Starting, app.episodeSwitch.value?.phase)
+            return previous
+        }
         fun playBestMatch() = clock.act {
             val rows = listOf(source, other)
             app.startBestMatch(RankedSources(rows, interimSourceGroups(rows)), source)
@@ -224,4 +251,11 @@ class WebHlsRecoveryTest {
         assertEquals(other, app.state.value.playingSource)
         assertEquals(1, requests.count { "conversion" in it })
     }
+
+    @Test fun anOutgoingRefusalCannotSupersedeTheEpisodeTheViewerJustPicked() = browser {
+        switchEpisode(refuseOutgoing = true)
+        assertTrue(requests.none { "conversion" in it })
+        assertEquals("fresh", app.state.value.playingSource?.id)
+    }
+
 }

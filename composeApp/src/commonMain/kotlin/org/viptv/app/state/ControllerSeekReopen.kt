@@ -20,6 +20,8 @@ internal class ManagedReopen(var origin: RemotePlaybackLease?, val convertVideo:
 
 internal fun ApplicationController.recoverBrowserVideo(lease: RemotePlaybackLease, source: SourceCandidate, input: PlaybackInput) {
     val state = mutable.value
+    val switching = episodeSwitch.value
+    if (switching?.current === input && switching.phase != EpisodeSwitchPhase.Failed) return
     if (state.currentPlayback().input !== input || remotePlayback !== lease || state.selectedProfile != input.profileId ||
         state.playingSource?.id != source.id || state.playbackFailure != null || state.playbackEnded ||
         seekReopenSettle != null || opening?.replaces === input && job?.isActive == true) return
