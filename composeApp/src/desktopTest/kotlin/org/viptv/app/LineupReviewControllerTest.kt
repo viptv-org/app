@@ -53,4 +53,36 @@ class LineupReviewControllerTest {
             assertEquals(listOf(ReviewPath), bodies.snapshot().map { it.first })
         }
     }
+
+    @Test fun dismissedSupersededOrOutOfScopeReadsCannotReplaceAnotherReview() {
+        ReviewFixture().use { fixture ->
+            with(fixture) {
+                load()
+                val late = CompletableDeferred<Unit>()
+                respondToReview = { late.await(); respond(gapsJson(Harbour)) }
+                send(Open)
+                send(Close)
+                respondToReview = { respond(gapsJson(Orchard)) }
+                send(Open)
+                clock.act { late.complete(Unit) }
+                assertEquals(215, review.snapshot?.gaps?.single()?.number)
+            }
+        }
+        for (revoke in listOf<ApplicationState.() -> ApplicationState>(
+            { copy(selectedProfile = "2") }, { copy(accountAccess = AccountAccess("owner", true, false)) },
+            { copy(liveOrganize = liveOrganize.copy(settings = liveOrganize.settings.copy(mode = "combined"))) },
+            { copy(localMode = true) }, { copy(policyRefreshNeeded = true) },
+        )) ReviewFixture().use { fixture ->
+            with(fixture) {
+                val late = CompletableDeferred<Unit>()
+                respondToReview = { late.await(); respond(gapsJson(Harbour)) }
+                load()
+                send(Open)
+                clock.act { controller.updateState { it.revoke() } }
+                assertNull(state.liveOrganize.review)
+                clock.act { late.complete(Unit) }
+                assertNull(state.liveOrganize.review)
+            }
+        }
+    }
 }

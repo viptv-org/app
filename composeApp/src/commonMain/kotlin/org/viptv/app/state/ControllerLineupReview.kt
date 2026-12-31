@@ -39,6 +39,18 @@ private val ApplicationState.canReview: Boolean
 
 private val LiveViewSettings.reviewable: Boolean get() = mode == "lineup" && activeLineupId == ReviewLineupId
 
+internal fun ApplicationState.withoutLineupReview(): ApplicationState =
+    copy(liveOrganize = liveOrganize.copy(review = null))
+
+internal fun ApplicationState.keepingOwnReview(before: ApplicationState): ApplicationState {
+    val review = liveOrganize.review ?: return this
+    if (review.profile != selectedProfile || !liveOrganize.settings.reviewable || !canReview ||
+        before.accountIdentity?.id != accountIdentity?.id || before.sourceIntegrations.revision != sourceIntegrations.revision ||
+        before.livePage !== livePage && livePage?.mode != null && (livePage.mode != "lineup" || livePage.lineup_id != ReviewLineupId))
+        return withoutLineupReview()
+    return this
+}
+
 internal fun ApplicationState.lineupReviewOffer(remote: RemoteConnection, settings: LiveViewSettings, offered: Boolean): LineupReview? {
     if (!offered || !settings.reviewable || !canReview) return null
     return LineupReview(requireNotNull(selectedProfile), remote.accountAccessEpoch)
