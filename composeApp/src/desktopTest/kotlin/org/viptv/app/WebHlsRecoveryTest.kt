@@ -28,6 +28,7 @@ class WebHlsRecoveryTest {
         var format = "hls"
         var live = false
         var cast = false
+        var copyOffset: Double? = null
         var conversion = Conversion.Encode
         private val client = clock.server { request ->
             val path = request.url.encodedPath
@@ -37,7 +38,11 @@ class WebHlsRecoveryTest {
                 requests += body
                 val id = "lease-${requests.size}"
                 calls += "open $id"
-                val start = if (body.getValue("resume").jsonPrimitive.boolean) 115.0 else body.getValue("position").jsonPrimitive.double
+                val start = when {
+                    "conversion" !in body && copyOffset != null -> copyOffset
+                    body.getValue("resume").jsonPrimitive.boolean -> 115.0
+                    else -> body.getValue("position").jsonPrimitive.double
+                }
                 val mode = if ("conversion" !in body) videoMode else when (conversion) {
                     Conversion.Encode -> "encode"
                     Conversion.Copy -> "copy"
@@ -158,6 +163,21 @@ class WebHlsRecoveryTest {
         assertEquals(episode, app.state.value.sourceTitle)
         assertEquals(source, app.state.value.playingSource)
         assertNull(app.state.value.fallbackNotice)
+    }
+
+    @Test fun beforeFirstFrameTheRequestedSeekSurvivesAnEarlierCopyKeyframe() = browser {
+        copyOffset = 115.0
+        clock.act { app.openSource(source, forceGateway = true, positionMillis = 119_193L, pausedAfterOpen = true) }
+        val copy = current()
+        assertEquals(115_000L, copy.titlePositionMillis)
+        clock.act {
+            app.observePlaybackFor(copy, copy.mediaProgress(0, 3_600_000))
+            assertNotNull(copy.retryWithVideoConversion).invoke()
+        }
+        assertEquals(JsonPrimitive(119.193), requests.last().getValue("position"))
+        assertEquals(JsonPrimitive(false), requests.last().getValue("resume"))
+        assertEquals(119_193L, current().titlePositionMillis)
+        assertTrue(app.state.value.paused)
     }
 
     @Test fun aRefusedOrTimedOutConversionGoesBackToOrdinaryBestMatchFallback() {

@@ -25,7 +25,7 @@ internal fun ApplicationController.recoverBrowserVideo(lease: RemotePlaybackLeas
         seekReopenSettle != null || opening?.replaces === input && job?.isActive == true) return
     startDeadlineJob?.cancel()
     cancelPlaybackStall()
-    val position = placeToReopen() ?: input.titlePositionMillis
+    val position = (if (firstFrameSeen) placeToReopen() else opening?.positionMillis) ?: input.titlePositionMillis
     castBypass = true
     openSource(source, forceGateway = true, positionMillis = position, pausedAfterOpen = pausedByViewer(), choice = sourceChoice,
         trackRestore = input.trackChoicesForRetry(), managedReopen = ManagedReopen(lease, convertVideo = true), viewing = input.viewing)
