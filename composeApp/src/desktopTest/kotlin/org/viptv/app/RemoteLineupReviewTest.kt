@@ -20,7 +20,7 @@ class RemoteLineupReviewTest {
         try {
             for (flag in listOf(null, "false", "null", "\"true\"", "1", "{}", "true")) {
                 response = if (flag == null) "{}" else """{"gap_review":$flag}"""
-                assertEquals(flag == "true", clock.act { remote.liveLineups() }.gapReview)
+                assertEquals(flag?.toBooleanStrictOrNull(), clock.act { remote.liveLineups() }.gapReview)
             }
         } finally {
             remote.close()

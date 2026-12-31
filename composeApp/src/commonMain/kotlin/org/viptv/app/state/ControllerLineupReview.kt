@@ -73,6 +73,19 @@ private val ApplicationState.canReview: Boolean
 
 private val LiveViewSettings.reviewable: Boolean get() = mode == "lineup" && activeLineupId == ReviewLineupId
 
+internal suspend fun ApplicationController.recheckLineupReview(remote: RemoteConnection) {
+    val state = mutable.value
+    val settings = state.liveOrganize.settings
+    if (!settings.reviewable || !state.liveOrganize.reviewSupported || !state.canReview) return
+    val epoch = remote.accountAccessEpoch
+    val catalog = readOr(null) { remote.liveLineups() } ?: return
+    if (connection !== remote || remote.accountAccessEpoch != epoch) return
+    updateState { next ->
+        if (state.selectedProfile != next.selectedProfile || next.liveOrganize.settings != settings) next
+        else next.copy(liveOrganize = next.liveOrganize.copy(review = next.lineupReviewOffer(remote, settings, catalog.gapReview == true)))
+    }
+}
+
 internal fun ApplicationState.withoutLineupReview(): ApplicationState =
     copy(liveOrganize = liveOrganize.copy(review = null, busy = liveOrganize.busy && liveOrganize.review?.saving == null))
 

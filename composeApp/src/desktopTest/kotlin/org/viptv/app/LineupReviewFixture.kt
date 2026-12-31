@@ -31,6 +31,7 @@ internal class ReviewFixture : AutoCloseable {
     val clock = ControllerClock()
     val bodies = EngineRequests<Pair<String, String>>()
     val directories = EngineRequests<String>()
+    val lineupReads = EngineRequests<String>()
     var settings = """{"mode":"lineup","active_lineup_id":"US_Combined"}"""
     var catalog = """{"presets":[{"id":"US_Combined","name":"US Combined"},{"id":"Other","name":"Other"}],"gap_review":true}"""
     var respondToReview: suspend MockRequestHandleScope.(String) -> HttpResponseData = { respond(gapsJson(Harbour, Orchard, Lantern)) }
@@ -38,7 +39,10 @@ internal class ReviewFixture : AutoCloseable {
         when (val path = request.url.encodedPath) {
             "/api/iptv/live/settings" -> respond(settings)
             "/api/iptv/live/categories" -> respond("""{"items":[]}""")
-            "/api/iptv/live/lineups" -> respond(catalog)
+            "/api/iptv/live/lineups" -> {
+                lineupReads += path
+                respond(catalog)
+            }
             "/api/iptv/live/health-check" -> respond("{}")
             "/api/profiles/1/live/channels" -> {
                 directories += request.url.encodedQuery

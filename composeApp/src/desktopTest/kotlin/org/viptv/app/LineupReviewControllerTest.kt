@@ -308,4 +308,22 @@ class LineupReviewControllerTest {
             }
         }
     }
+
+    @Test fun switchingToTheSavedPresetRechecksOnlyServersThatReportReviewSupport() {
+        for (support in listOf(false, true)) ReviewFixture().use { fixture ->
+            with(fixture) {
+                val active = settings
+                settings = active.replace("lineup\"", "combined\"")
+                catalog = if (support) """{"gap_review":false}""" else "{}"
+                load()
+                assertNull(state.liveOrganize.review)
+                settings = active
+                catalog = """{"gap_review":true}"""
+                clock.act { controller.updateLiveViewSettings(mode = "lineup") }
+                assertEquals(support, state.liveOrganize.review != null)
+                assertEquals(if (support) 2 else 1, lineupReads.size)
+                assertTrue(bodies.isEmpty())
+            }
+        }
+    }
 }

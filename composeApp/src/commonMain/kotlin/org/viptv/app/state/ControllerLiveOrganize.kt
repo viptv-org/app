@@ -22,6 +22,7 @@ data class LiveOrganizeState(
     val notice: String? = null,
     val error: String? = null,
     val review: LineupReview? = null,
+    val reviewSupported: Boolean = false,
 ) {
     internal val unreadHealth: PartRead? get() = healthRead.takeIf { healthStatus == null }
     internal val refreshedHealth: PartRead? get() = healthRead.takeIf { healthStatus != null }
@@ -119,7 +120,8 @@ fun ApplicationController.loadLiveOrganize() {
                 next.copy(
                     liveOrganize = next.liveOrganize.copy(
                         settings = saved,
-                        review = next.lineupReviewOffer(remote, saved, lineups.gapReview),
+                        review = next.lineupReviewOffer(remote, saved, lineups.gapReview == true),
+                        reviewSupported = lineups.gapReview != null,
                         categories = categories,
                         presets = lineups.presets,
                         customCategories = lineups.customCategories,
@@ -158,6 +160,7 @@ private suspend fun ApplicationController.saveLiveViewSettings(
         updateState { next ->
             next.copy(liveOrganize = next.liveOrganize.copy(settings = saved, notice = label, error = null))
         }
+        if (saved.mode != base.mode || saved.activeLineupId != base.activeLineupId) recheckLineupReview(remote)
         val clearConnection = saved.mode == "combined" || saved.mode == "lineup" || saved.combineSources
         refreshLiveAfterOrganize(clearConnection = clearConnection)
     }
@@ -307,12 +310,14 @@ fun ApplicationController.applyLiveLineup(
             next.copy(
                 liveOrganize = next.liveOrganize.copy(
                     settings = next.liveOrganize.settings.copy(mode = "lineup", activeLineupId = lineupId),
+                    review = null,
                     preview = applied,
                     notice = "Lineup rebuilt: ${applied.matchedChannels} / ${applied.totalLineupChannels} channels active.",
                     error = null,
                 ),
             )
         }
+        recheckLineupReview(remote)
         refreshLiveAfterOrganize(clearConnection = true)
     }
 }
