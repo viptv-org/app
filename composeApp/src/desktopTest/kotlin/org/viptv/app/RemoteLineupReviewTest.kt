@@ -121,4 +121,21 @@ class RemoteLineupReviewTest {
             remote.close()
         }
     }
+
+    @Test fun onlyTheTwoKnownPresetNamesCanContainDomainLikeSuffixes() = ControllerClock().use { clock ->
+        val pets = Lantern.replace("216", "1515").replace("Lantern", "Pets.TV")
+        val justice = Lantern.replace("216", "1013").replace("Lantern", "JusticeCentral.TV")
+        var response = gapsJson(justice, pets)
+        val remote = RemoteConnection("https://watch.example", LineupReviewStore, clock.server { respond(response) })
+        try {
+            assertEquals(listOf("JusticeCentral.TV", "Pets.TV"), clock.act { remote.lineupGaps() }.gaps.map { it.name })
+            for (invalid in listOf(pets.replace("1515", "1013"), justice.replace("1013", "1515"),
+                Harbour.replace("Blue", "Pets.TV"), Harbour.replace("HBR News", "JusticeCentral.TV"))) {
+                response = gapsJson(invalid)
+                assertFailsWith<RemoteFailure> { clock.act { remote.lineupGaps() } }
+            }
+        } finally {
+            remote.close()
+        }
+    }
 }

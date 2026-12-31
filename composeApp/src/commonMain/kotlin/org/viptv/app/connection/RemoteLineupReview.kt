@@ -76,7 +76,7 @@ internal suspend fun RemoteConnection.lineupGaps(): LineupGaps = runWorker {
         val number = gap.number("number")
         if (number <= previous) invalid()
         previous = number
-        LineupGap(number, gap.label("name"), gap.label("category"), gap.flag("conflict"),
+        LineupGap(number, gap.station(number), gap.label("category"), gap.flag("conflict"),
             gap.rows("choices", 8).map { choice ->
                 val row = choice.record()
                 val id = row.token("id")
@@ -107,6 +107,12 @@ private val unsafeLabel = Regex(
         """|\bbearer\s+|\blocalhost\b|\b[\w-]+\.[a-z]{2,}\b|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-f0-9]*:){3,}""",
     RegexOption.IGNORE_CASE,
 )
+
+private fun JsonObject.station(number: Int): String {
+    val name = text("name")
+    if (number == 1013 && name == "JusticeCentral.TV" || number == 1515 && name == "Pets.TV") return name
+    return label("name")
+}
 
 private fun JsonObject.label(key: String): String {
     val value = text(key)
