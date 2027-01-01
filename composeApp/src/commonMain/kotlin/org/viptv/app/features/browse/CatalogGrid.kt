@@ -126,7 +126,7 @@ internal class CatalogGrid(
                 actions.enrichSummary?.invoke(card)
             }
             if (visible && featured.size > 1) LaunchedEffect(featuredKeys, index, visible) {
-                frameDelay(CatalogCarouselSlideMillis)
+                restingFrameDelay(CatalogCarouselSlideMillis)
                 val next = (index + 1) % featured.size
                 selected.mark(featuredKeys[next], next)
             }
