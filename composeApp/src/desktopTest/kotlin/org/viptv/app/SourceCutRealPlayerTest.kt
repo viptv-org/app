@@ -236,7 +236,7 @@ class SourceCutRealPlayerTest {
     }
 
     @Test fun aRecordingListedAsAChannelEndsForGood() {
-        for (header in listOf(40, null)) watching(channel, Host(Film(header, seconds = 40)), from = 0, live = true) {
+        for (header in listOf(70, null)) watching(channel, Host(Film(header, seconds = 70)), from = 0, live = true) {
             controller.playSource(source)
             watch("the recording to end") { state.liveReconnecting || state.playbackEnded || state.playbackFailure != null }
             assertEquals(PlaybackFailure.RecordingEnded, state.playbackFailure, "header $header: ${statuses.snapshot()}")
