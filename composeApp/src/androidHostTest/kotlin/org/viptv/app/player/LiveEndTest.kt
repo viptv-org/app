@@ -77,11 +77,11 @@ class LiveEndTest : SeekingTest() {
     }
 
     @Test fun aRecordingListedAsAChannelEndsForGood() {
-        served["file.ts"] = TransportStreamFile.of(0 until 12)
-        served["list.m3u8"] = playlist(0 until 3, over = true)
-        (0 until 3).forEach { served["$it.ts"] = TransportStreamFile.of(it * PART_SECONDS until (it + 1) * PART_SECONDS) }
+        served["file.ts"] = TransportStreamFile.of(0 until 72)
+        served["list.m3u8"] = playlist(0 until 12, over = true)
+        (0 until 12).forEach { served["$it.ts"] = TransportStreamFile.of(it * PART_SECONDS until (it + 1) * PART_SECONDS) }
         for (name in listOf("file.ts", "list.m3u8")) tunes(name) {
-            watches { state.liveReconnecting || state.playbackEnded || state.playbackFailure != null }
+            watches(stepMillis = 250) { state.liveReconnecting || state.playbackEnded || state.playbackFailure != null }
             assertEquals(PlaybackFailure.RecordingEnded, state.playbackFailure, name)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
             assertFalse(state.liveReconnecting, name)
@@ -92,7 +92,7 @@ class LiveEndTest : SeekingTest() {
     private fun playlist(parts: IntRange, over: Boolean = false) = ("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:$PART_SECONDS\n#EXT-X-MEDIA-SEQUENCE:${parts.first}\n" +
         parts.joinToString("") { "#EXTINF:$PART_SECONDS.0,\n$it.ts\n" } + if (over) "#EXT-X-ENDLIST\n" else "").encodeToByteArray()
 
-    private fun watches(until: () -> Boolean) {
+    private fun watches(stepMillis: Long = 50, until: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 20_000
         while (state.playback.let { it == null || it === watched }) {
             check(System.currentTimeMillis() < deadline) { "$state" }
@@ -101,7 +101,7 @@ class LiveEndTest : SeekingTest() {
         val input = checkNotNull(state.playback).also { watched = it }
         facts.clear()
         val session = AndroidPlaybackSession(RuntimeEnvironment.getApplication(), input, scope) { facts += it; viewer.observePlaybackFor(input, it) }
-        try { session.open(paused = false); Playing(input, session, scope).playsUntil(until) } finally { session.close() }
+        try { session.open(paused = false); Playing(input, session, scope).playsUntil(stepMillis, until) } finally { session.close() }
     }
 
     private fun tunes(name: String, sized: Boolean = true, check: () -> Unit) = LocalServer(served, sized).use { server ->
