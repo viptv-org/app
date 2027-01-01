@@ -175,7 +175,7 @@ internal fun ToggleSelect(title: String, on: Boolean, onChange: (Boolean) -> Uni
     var focused by remember { mutableStateOf(false) }
     Row(modifier
         .then(if (chipFocus == null) Modifier else Modifier.focusRequester(chipFocus))
-        .then(if (metrics.tv) Modifier.onFocusLook { focused = it }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
+        .then(if (metrics.tv) Modifier.onFocusLook { focused = it } else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerToggleable(on, role = Role.Switch, shape = shape, onValueChange = onChange)
@@ -198,7 +198,7 @@ internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, 
     var focused by remember { mutableStateOf(false) }
     val tint = when { focused -> Palette.background; !enabled -> Palette.secondary.copy(alpha = .38f); highlighted -> Palette.text; else -> Palette.secondary }
     Row(modifier
-        .then(if (metrics.tv) Modifier.onFocusLook { focused = it }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
+        .then(if (metrics.tv) Modifier.onFocusLook { focused = it } else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerClickable(enabled = enabled, role = Role.Button, shape = shape, onClick = onClick)
@@ -287,8 +287,7 @@ private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highl
         .then(if (focus == null) Modifier else Modifier.focusRequester(focus)
             .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
             .then(if (left == null) Modifier else Modifier.focusProperties { this.left = left })
-            .onFocusLook { focused = it }
-            .tvFocusOutline(focused, metrics.corner, metrics.scale))
+            .onFocusLook { focused = it })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerClickable(role = Role.DropdownList, shape = shape, onClick = onClick)
         .chipFrame(highlighted, focused, metrics, shape)
@@ -659,7 +658,6 @@ private fun TvSelectRow(label: String, unavailable: Boolean, trailing: String?, 
     else Modifier.pointerSelectable(checked, interaction, null, enabled, Role.RadioButton, shape, hover = null, onClick = pick)
     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).focusRequester(requester)
         .onFocusLook { focused = it }.onFocusChanged { if (it.isFocused) onFocus(requester) }
-        .tvFocusOutline(focused, 14.dp * scale, scale)
         .clip(shape)
         .background(when { focused -> Palette.text; checked -> Color.White.copy(alpha = .16f); else -> Color.White.copy(alpha = .04f) })
         .then(click).padding(horizontal = 24.dp * scale),

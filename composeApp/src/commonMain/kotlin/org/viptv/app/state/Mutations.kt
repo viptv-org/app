@@ -19,6 +19,7 @@ internal class MutationRetry(
     val announced: Boolean,
     val announcement: ((Exception) -> String)?,
     val title: ListedTitle?,
+    val onFailure: (() -> Unit)?,
     val operation: suspend () -> Unit,
 )
 
@@ -40,6 +41,7 @@ internal fun ApplicationController.mutate(
     announced: Boolean = false,
     announcement: ((Exception) -> String)? = null,
     title: ListedTitle? = null,
+    onFailure: (() -> Unit)? = null,
     operation: suspend () -> Unit,
 ) {
     if (mutable.value.mutations.isPending(target)) return
@@ -50,7 +52,7 @@ internal fun ApplicationController.mutate(
             WriteFailure(message(error) ?: "$COULD_NOT_SAVE ${ServerMessages.REQUEST_REFUSED}", FailureKind.Refused))) }
         return
     }
-    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, announced, announcement, title, operation)
+    val retry = MutationRetry(optimistic, revert, message, ownsControllerJob, changed, announced, announcement, title, onFailure, operation)
     mutationRetries[target] = retry
     val profile = mutable.value.selectedProfile
     val remote = connection
@@ -82,6 +84,7 @@ internal fun ApplicationController.mutate(
                 else {
                     updateState { revert(it).copy(mutations = it.mutations.failed(target, writeFailure(error, message))) }
                     if (announced) showFailureNotice(target, announcement?.invoke(error))
+                    onFailure?.invoke()
                 }
             }
         } finally {
@@ -99,7 +102,7 @@ fun ApplicationController.retryMutation(target: MutationTarget) {
     val retry = mutationRetries[target] ?: return
     mutate(target, optimistic = retry.optimistic, revert = retry.revert, message = retry.message,
         ownsControllerJob = retry.ownsControllerJob, changed = retry.changed, announced = retry.announced,
-        announcement = retry.announcement, title = retry.title, operation = retry.operation)
+        announcement = retry.announcement, title = retry.title, onFailure = retry.onFailure, operation = retry.operation)
 }
 
 fun ApplicationController.dismissMutationFailure(target: MutationTarget) = updateState {

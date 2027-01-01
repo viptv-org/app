@@ -9,6 +9,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.MetadataOrigin
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.features.home.CONTINUE_ROW
@@ -275,9 +276,27 @@ data class SummaryCardsRead(val cards: Map<String, Card> = emptyMap(), val asked
 
 val ApplicationState.summaryCards: Map<String, Card> get() = summaryCardsRead.cards
 
+private suspend fun RemoteConnection.summaryDetail(card: Card): DetailSnapshot {
+    try {
+        return detail(card)
+    } catch (failure: RemoteFailure) {
+        if (!failure.metadataNotFound || card.provider_id != "simkl") throw failure
+        if (card.metadata_origin != null && card.metadata_origin != MetadataOrigin("simkl")) throw failure
+        val title = card.parent_identity ?: card.identity
+        if (!title.id.startsWith("simkl:") || title.episode != null || title.edition != null) throw failure
+        val imdb = title.imdbId() ?: throw failure
+        if (title.ids.any { it.namespace == "imdb" && it.value != imdb }) throw failure
+        val expected = title.copy(id = imdb, ids = emptyList())
+        if (!publicImdbIdentity(expected)) throw failure
+        val resolved = detail(title.kind, imdb, limit = 1)
+        if (!compatiblePublicIdentity(expected, resolved.item.identity)) throw failure
+        return resolved
+    }
+}
+
 fun ApplicationController.enrichSummary(card: Card) {
     val key = card.identity.id
-    val sparse = card.logo == null || card.description.isNullOrBlank()
+    val sparse = card.logo.isNullOrBlank() || card.description.isNullOrBlank()
     if (!sparse) return
     val profile = mutable.value.selectedProfile ?: return
     if (key in mutable.value.summaryCardsRead.asked) return
@@ -287,7 +306,7 @@ fun ApplicationController.enrichSummary(card: Card) {
     updateState { it.copy(summaryCardsRead = it.summaryCardsRead.copy(asked = it.summaryCardsRead.asked + key)) }
     scope.launch {
         val detail = try {
-            device?.detail(profile, card) ?: remote?.detail(card)
+            device?.detail(profile, card) ?: remote?.summaryDetail(card)
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
         if (mutable.value.selectedProfile != profile || local !== device || connection !== remote) return@launch
@@ -297,7 +316,7 @@ fun ApplicationController.enrichSummary(card: Card) {
         }
         val richer = detail.item
         val merged = card.copy(
-            logo = card.logo ?: richer.logo,
+            logo = card.logo?.takeIf { it.isNotBlank() } ?: richer.logo,
             description = if ((richer.description?.length ?: 0) > (card.description?.length ?: 0)) richer.description else card.description,
             landscape = card.landscape ?: richer.landscape,
             poster = card.poster ?: richer.poster,

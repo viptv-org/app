@@ -203,7 +203,7 @@ fun ApplicationController.playLive(channel: String) {
     }) {
         val operation = generation
         try {
-            val sources = liveSourcesOf(connection, local, profile, channel)
+            val sources = liveTuneSources(profile, channel, onThisDevice = enterPlayer)
             if (generation != operation) return@run
             updateState { next -> next.withSourceList(card, rows = sources, complete = true) }
             val best = sources.firstOrNull()
@@ -262,7 +262,7 @@ internal fun ApplicationController.chooseLiveSources(channel: String, forCast: B
 
 internal fun ApplicationController.resetLiveRequests() {
     cancelLiveRecovery()
-    liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
+    liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++; liveFavoriteAppliedRead = 0L
     liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
     liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurfGuideRetries.clear(); liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null
     resetLiveRecent()

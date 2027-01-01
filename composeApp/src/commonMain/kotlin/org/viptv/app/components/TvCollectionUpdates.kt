@@ -82,8 +82,10 @@ internal fun Modifier.tvCollectionUpdates(
         var length = 0
         var resized = false
         var opening = false
-        snapshotFlow { Triple(revision(), bounds.viewport.let { if (horizontal) it.width else it.height }, state.isScrollInProgress) }
-            .filter { !it.third }.map { it.first to it.second }.distinctUntilChanged()
+        snapshotFlow {
+            if (state.isScrollInProgress) null
+            else revision() to bounds.viewport.let { if (horizontal) it.width else it.height }
+        }.filterNotNull().distinctUntilChanged()
             .collectLatest { (current, viewport) ->
                 val old = previous
                 if (viewport != length) if (length != 0) resized = true else opening = wholeOnOpening
@@ -99,7 +101,9 @@ internal fun Modifier.tvCollectionUpdates(
                 withFrameNanos { }
                 if (state.isScrollInProgress) return@collectLatest
                 val node = bounds.node?.takeIf { it.isAttached } ?: return@collectLatest
-                fun focused() = (node.focusedBlock() ?: node.focus.getFocusedRect())?.let { if (horizontal) it.left to it.width else it.top to it.height }
+                fun focused() = (node.focusedBlock()?.takeIf {
+                    (if (horizontal) it.width else it.height) <= viewport
+                } ?: node.focus.getFocusedRect())?.let { if (horizontal) it.left to it.width else it.top to it.height }
                 try {
                     if (resized && focused() != null) sections?.realign()
                     val opened = opening && !resized

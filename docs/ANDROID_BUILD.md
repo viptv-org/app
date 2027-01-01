@@ -147,7 +147,7 @@ measured separately).
 ## Hosted release workflow
 
 Run **Android release** with optional `default_server` (an HTTPS origin, using
-the Gradle validation). **Experimental KMP platforms** calls the same workflow;
+the Gradle validation). **KMP platform builds** calls the same workflow;
 its `android_only` input runs Android independently. Main-branch platform runs
 prime shared caches. Owner-invoked branch dispatches may save branch-local
 caches; other branch callers only read them.

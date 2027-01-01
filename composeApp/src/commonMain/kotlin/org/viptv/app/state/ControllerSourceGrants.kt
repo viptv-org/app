@@ -36,7 +36,7 @@ internal fun RankedSources.equivalentOf(stale: SourceCandidate): SourceCandidate
     rows.matchingSource(stale) ?: stale.binge_group?.let { group -> rows.firstOrNull { it.provider_id == stale.provider_id && it.binge_group == group } }
 
 // Discovery grants expire on the server: a source that outlived its grant is found again by what it plays, never by its ID.
-internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandidate): SourceCandidate? {
+internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandidate, sameFile: Boolean = false): SourceCandidate? {
     val remote = connection ?: return null
     val profile = mutable.value.selectedProfile ?: return null
     val card = mutable.value.sourceTitle ?: return null
@@ -52,7 +52,7 @@ internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandi
     val (outcome, ranked) = sourcesAgain(remote, profile, card)
     if (mutable.value.viewerMovedOn(profile, card)) return null
     updateState { it.replacingSourceIds(ranked.rows).withSourceList(card, ranked.rows, ranked.groups, producersLabelled(outcome.producers)) }
-    return if (desktopLocalPlayback(stale)) ranked.rows.matchingSourceKey(stale)
+    return if (sameFile || desktopLocalPlayback(stale)) ranked.rows.matchingSourceKey(stale)
     else ranked.equivalentOf(stale)
 }
 

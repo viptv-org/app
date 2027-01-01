@@ -24,7 +24,7 @@ class LiveGatewayFallbackTest {
     }
     private val title = Card(MediaIdentity("channel", "news", emptyList()), provider_id = "live", title = "News", badges = emptyList())
     private val news = SourceCandidate("live-news", "xtream:1", "News")
-    private val facts = buildJsonObject { put("platform", "android"); put("can_play_direct", true) }
+    private val facts = buildJsonObject { put("platform", "web"); put("can_play_direct", true) }
 
     private class Server {
         val requests = mutableListOf<String>()
@@ -80,8 +80,14 @@ class LiveGatewayFallbackTest {
             }
             configureTransport()
         }
-        val controller = ApplicationController(backgroundScope, store)
-        controller.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val platform = when (clientFacts["platform"]?.jsonPrimitive?.content) {
+            "web" -> ClientPlatform.Web
+            "ios" -> ClientPlatform.Ios
+            "android" -> ClientPlatform.AndroidPhone
+            else -> ClientPlatform.AndroidTv
+        }
+        val controller = ApplicationController(backgroundScope, store, playbackPlatform = platform)
+        controller.connection = RemoteConnection("https://watch.example", store, client, browserMode = platform == ClientPlatform.Web)
         controller.clockMillis = { testScheduler.currentTime }
         controller.leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
             connection.openPlayback(candidate, profile, clientFacts, forceGateway, position, torrents = torrents, stage = stage)
@@ -115,6 +121,18 @@ class LiveGatewayFallbackTest {
         assertTrue(observed.failures.all { it == null }, "No failure is shown across the fallback")
         assertTrue(observed.errors.all { it == null })
         assertEquals(listOf("open_failed"), server.failures.map { it.getValue("cause").jsonPrimitive.content })
+        controller.closePlayer()
+    }
+
+    @Test fun aFailedDirectOpenKeepsTheAskedPositionThroughTheGateway() = runTest {
+        val server = Server().apply { directFails = true }
+        val controller = controller(server)
+        controller.openSource(news, forceGateway = false, positionMillis = 90_000); runCurrent()
+        assertEquals(listOf("open:direct", "open:gateway"), server.requests)
+        for (admission in server.admissions.snapshot()) {
+            assertEquals(90.0, admission.getValue("position").jsonPrimitive.double)
+            assertFalse(admission.getValue("resume").jsonPrimitive.boolean)
+        }
         controller.closePlayer()
     }
 
@@ -189,14 +207,21 @@ class LiveGatewayFallbackTest {
         controller.closePlayer()
     }
 
-    @Test fun aTvWithAnActualDirectLeaseCanStillSwitchToGateway() = runTest {
-        val server = Server()
-        val controller = controller(server, clientFacts = televisionFacts)
-        controller.playSource(news); runCurrent()
-        val direct = assertNotNull(controller.state.value.playback)
-        controller.observePlaybackFor(direct, PlayerFact.Failed); runCurrent()
-        assertEquals(listOf("open:direct", "close:lease-1", "open:gateway"), server.requests)
-        controller.closePlayer()
+    @Test fun nativeFirstFrameFailuresRetryDirectlyWithoutAskingForAGateway() = runTest {
+        for (platform in listOf("android_tv", "android", "ios")) {
+            val server = Server()
+            val native = buildJsonObject { put("platform", platform); put("can_play_direct", true) }
+            val controller = controller(server, clientFacts = native)
+            controller.playSource(news); runCurrent()
+            val direct = assertNotNull(controller.state.value.playback)
+            controller.observePlaybackFor(direct, PlayerFact.Failed); runCurrent()
+            assertEquals(listOf("open:direct"), server.requests, platform)
+            advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
+            assertEquals(listOf("open:direct", "close:lease-1", "open:direct"), server.requests, platform)
+            assertTrue(server.admissions.snapshot().all { it["force_gateway"] == JsonPrimitive(false) }, platform)
+            present(controller)
+            controller.closePlayer()
+        }
     }
 
     @Test fun withoutAGatewayTheDirectFailureIsShownInsteadOfTheGatewayError() = runTest {

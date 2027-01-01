@@ -187,12 +187,15 @@ private fun RetryApp.hold(opens: String) {
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 private fun RetryApp.openTitleMenu(title: String) {
-    reach(title)
+    fun tile() = nodes().lastOrNull { node ->
+        node.usable() && (label(node).startsWith("$title, ") || label(node).startsWith("$title "))
+    } ?: control(title)
+    until(title) { tile() != null }
     when {
         // The menu takes the key's release here, while Android also ends the press on the card behind it.
-        surface.television -> { control(SECOND_CARD)?.let(::focus); reach(title); hold(CANCEL_LABEL) }
+        surface.television -> { control(SECOND_CARD)?.let(::focus); bringRemoteTo(title, ::tile); hold(CANCEL_LABEL) }
         surface.pointer -> {
-            val point = checkNotNull(control(title)).boundsInRoot.center
+            val point = checkNotNull(tile()).boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
             scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Mouse, buttons = PointerButtons(isSecondaryPressed = true))
             scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Mouse, buttons = PointerButtons())
@@ -281,10 +284,10 @@ internal val refusedWrites: List<RefusedWrite> = listOf(
     gatewayWrite("A gateway for every account", "setGatewaySharing", "", GATEWAY_SHARE_ACTION, on = pointerAndTouch) { gatewaySwitch(1) },
     gatewayWrite("Access to a gateway", "revokeGatewayAccess", "Revoke", gatewayGrantTarget(2), on = pointerAndTouch, ask = "PUT $GATEWAYS/g0/grants", leaves = true,
         open = { tap("Access") }) { tap("Revoke"); until("the question") { shows("Revoke access?") }; tap("Revoke") },
-    RefusedWrite("A favourite channel", "toggleLiveFavorite", "PUT /api/profiles/1/live/channel-0/favorite", "Favourite channel", liveFavoriteTarget("channel-0"), after = "favourite channel",
+    RefusedWrite("A favourite channel", "writeLiveFavorite", "PUT /api/profiles/1/live/channel-0/favorite", "Favourite channel", liveFavoriteTarget("channel-0"), after = "favourite channel",
         answers = mapOf("PUT /api/profiles/1/live/channel-0/favorite" to """{"channel_ids":["channel-0"]}"""),
         open = { controller.navigate(Screen.Live); until("the channels") { !state.busy && control("Favourite channel") != null } }) { tap("Favourite channel") },
-    RefusedWrite("A favourite channel from the TV guide", "toggleLiveFavorite", "PUT /api/profiles/1/live/channel-0/favorite", FIRST_CHANNEL, liveFavoriteTarget("channel-0"), on = tv,
+    RefusedWrite("A favourite channel from the TV guide", "writeLiveFavorite", "PUT /api/profiles/1/live/channel-0/favorite", FIRST_CHANNEL, liveFavoriteTarget("channel-0"), on = tv,
         answers = mapOf("PUT /api/profiles/1/live/channel-0/favorite" to """{"channel_ids":["channel-0"]}"""),
         onTv = Retries.InItsMenu, menu = { openChannelMenu() }, menuSpot = "Favourite channel",
         open = {

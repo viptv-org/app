@@ -26,8 +26,9 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     val startChosen: Boolean = false,
     offsets: TimingOffsets = TimingOffsets(),
     stats: PlaybackStats = PlaybackStats(),
-    val owner: Any? = null) {
+    val owner: Any? = null, internal val liveChannelId: String? = null) {
     init { require(requiredAudioIndex == null || requiredAudioIndex >= 0) }
+    internal var tvPlaybackAttempt: TvPlaybackAttempt? = null
     internal var selectedAudioLanguage: String? = null
     internal var finishReport = org.viptv.app.state.FinishReport()
     internal var length = MediaLength()
@@ -93,13 +94,33 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
         return PlaybackTrackRestore(lastTimingTracks.audio.firstOrNull { it.selected }, subtitle, provider, embedded)
     }
 
+    private class PickedSubtitle(val id: Int?)
+    private var wantedAudio: PlaybackTrack? = null
+    private var pickedSubtitle: PickedSubtitle? = null
+    private var restored: PlaybackTrackRestore? = null
+
+    internal fun trackChoicesForRetry(): PlaybackTrackRestore {
+        val now = trackChoicesForReopen().let { it.copy(audio = wantedAudio ?: it.audio) }
+        val subtitle = lastTimingTracks.subtitles.firstOrNull { it.selected }
+        val undecided = PlaybackTrackRestore(now.audio, subtitle = null, provider = null, subtitlesDecided = false)
+        return when {
+            pickedSubtitle?.let { it.id != subtitle?.id } == true -> undecided
+            now.provider != null -> now
+            subtitle?.fromProvider == true -> undecided
+            subtitle != null || viewing.shown -> now
+            else -> restored?.takeUnless { it.provider != null || it.subtitle?.fromProvider == true }?.copy(audio = now.audio) ?: undecided
+        }
+    }
+
     internal fun restoreTrackChoices(choices: PlaybackTrackRestore, keepManagedSubtitle: Boolean = false) {
         restoreAcrossInputs = true
+        restored = choices
+        wantedAudio = choices.audio
         restoreAudio = choices.audio
         // A managed subtitle index is not a renderer index. Wait for a confirmed output instead of issuing a track command.
         restoreEmbedded = choices.embedded?.takeIf { it.release == timingRelease }
         restoreSubtitle = choices.subtitle?.takeUnless { it.fromProvider || choices.embedded != null }
-        restoreSubtitleOff = restoreSubtitle == null && choices.embedded == null
+        restoreSubtitleOff = choices.subtitlesDecided && restoreSubtitle == null && choices.embedded == null
         restoreProvider = choices.provider?.takeIf { it.release == timingRelease }
         suppressAutomaticProvider = keepManagedSubtitle || choices.subtitle?.fromProvider == true || choices.provider != null
     }
@@ -126,10 +147,16 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal fun viewerChoseTrack(kind: PlaybackTrackKind, id: Int?) {
         val tracks = if (kind == PlaybackTrackKind.Audio) lastTimingTracks.audio else lastTimingTracks.subtitles
         if (tracks.firstOrNull { it.selected }?.id != id) viewerTrackChoicePending = true
-        forgetRefusedPick = {}
         if (kind == PlaybackTrackKind.Subtitle) {
             carriedPick = null
-            subtitlePicks?.let { forgetRefusedPick = it.choose(subtitlePick(id)) }
+            val before = pickedSubtitle
+            val forget = subtitlePicks?.choose(subtitlePick(id))
+            pickedSubtitle = PickedSubtitle(id)
+            forgetRefusedPick = { pickedSubtitle = before; forget?.invoke() }
+        } else {
+            val before = wantedAudio
+            wantedAudio = tracks.firstOrNull { it.id == id }
+            forgetRefusedPick = { wantedAudio = before }
         }
         cancelSubtitleRestore()
     }

@@ -84,7 +84,7 @@ class PlayerSettingsVisitTest {
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(backgroundScope, store)
         controller.connection = remote
-        val facts = buildJsonObject { put("platform", "android"); put("can_play_direct", !server.gateway) }
+        val facts = buildJsonObject { put("platform", if (server.gateway) "web" else "android"); put("can_play_direct", !server.gateway) }
         controller.leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
             connection.openPlayback(candidate, profile, facts, forceGateway, position, torrents = null, stage = stage)
         }

@@ -14,21 +14,26 @@ import kotlin.math.abs
 
 private const val SAME_END_MILLIS = 100L
 internal const val LIVE_STEADY_MILLIS = 60_000L
+internal const val LIVE_PLAYED_ON_MILLIS = 20_000L
 private const val LIVE_TICK_MILLIS = 5_000L
 internal const val LIVE_LEFTOVER = "live_leftover"
 
 internal class LiveStream(val sourceId: String, val recording: Boolean) {
     private var endMillis: Long? = null
+    var playedOn = false
+        private set
 
-    fun overAt(positionMillis: Long): Boolean {
-        val before = endMillis
+    fun overAt(positionMillis: Long, playedMillis: Long): Boolean {
+        val samePlace = endMillis?.let { abs(positionMillis - it) <= SAME_END_MILLIS } == true
         endMillis = positionMillis
-        return recording || positionMillis >= LIVE_STEADY_MILLIS && before != null && abs(positionMillis - before) <= SAME_END_MILLIS
+        playedOn = playedMillis >= LIVE_PLAYED_ON_MILLIS && !samePlace
+        return positionMillis >= LIVE_STEADY_MILLIS && (recording || samePlace)
     }
 }
 
 internal class SteadyPlay(val input: PlaybackInput) {
-    private var played = 0L
+    var played = 0L
+        private set
     private var at: Long? = null
     private var position: Long? = null
 
@@ -56,7 +61,7 @@ internal fun ApplicationController.liveEnded(fact: PlayerFact): Boolean {
     }
     if (!fact.ended) return false
     if (liveRecoveryJob?.isActive == true || declaredFailure?.input === input) return true
-    if (liveStream?.takeIf { it.sourceId == source }?.overAt(lastProgress?.positionMillis ?: 0) == true) finishRecording(input)
+    if (liveStream?.takeIf { it.sourceId == source }?.overAt(lastProgress?.positionMillis ?: 0, liveSteady?.takeIf { it.input === input }?.played ?: 0) == true) finishRecording(input)
     else loseChannel(input, SOURCE_CUT)
     return true
 }

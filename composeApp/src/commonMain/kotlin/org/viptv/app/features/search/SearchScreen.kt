@@ -193,13 +193,13 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
         val grid = rememberPageGridState()
         val anchored = restore.anchor(visible.size) { searchCardKey(visible[it]) }
         PageRestore(grid, restore, target = { restore.anchor(visible.size) { searchCardKey(visible[it]) } })
-        LazyVerticalGrid(GridCells.Fixed(3), modifier = Modifier.weight(1f), state = grid, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + bottomMargin)) {
+        LazyVerticalGrid(GridCells.Fixed(3), posterGrid = true, modifier = Modifier.weight(1f), state = grid, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + bottomMargin)) {
             gridItemsIndexed(visible, key = { _, card -> searchCardKey(card) }) { index, card ->
                 val key = searchCardKey(card)
                 MediaCard(card, width = 112, portrait = true, showLabels = true,
                     searchQuery = term,
                     open = { restore.mark(key, index); open(it) },
-                    modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance.animate))
+                    modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance))
             }
             footer?.let { render -> item(span = { GridItemSpan(maxLineSpan) }, key = "footer") { render(Modifier.fillMaxWidth()) } }
         }
@@ -218,7 +218,7 @@ private fun SearchCarouselRow(group: SearchGroup, term: String, phone: Boolean, 
     val cardGap = searchCardGap(phone)
     PageRestore(row, restore, target = { anchoredRow.takeIf { it >= 0 } })
     Column(verticalArrangement = Arrangement.spacedBy(searchHeadingGap(phone))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance.animate),
+        Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(group.label, Modifier.weight(1f),
@@ -241,7 +241,7 @@ private fun SearchCarouselRow(group: SearchGroup, term: String, phone: Boolean, 
                 rowItemsIndexed(group.cards, key = { _, card -> searchCardKey(card) }) { index, card ->
                     val key = searchCardKey(card)
                     val bringIntoView = remember { BringIntoViewRequester() }
-                    Box(Modifier.bringIntoViewRequester(bringIntoView).listItemEntrance(index, entrance.animate)) {
+                    Box(Modifier.bringIntoViewRequester(bringIntoView).listItemEntrance(index, entrance)) {
                         MediaCard(card, width = cardWidth, portrait = true, showLabels = true,
                             onFocus = { scope.launch { bringIntoView.bringIntoView() } },
                             labelScale = if (browser) 12f / 14f else 1f,

@@ -249,6 +249,69 @@ class LiveControllerTest {
         } finally { first.complete(Unit); second.complete(Unit); f.close() }
     }
 
+    @Test fun aConfirmedFavoriteSettlesAfterAnHttpGatewayTimeoutWithoutResending() = runTest {
+        val finish = CompletableDeferred<Unit>()
+        val requests = EngineRequests<String>()
+        val f = Fixture(this, testScheduler, status = { request ->
+            if (request.method == HttpMethod.Put) HttpStatusCode.GatewayTimeout else HttpStatusCode.OK
+        }) { request ->
+            requests += "${request.method.value} ${request.url.encodedPath}"
+            if (request.method == HttpMethod.Put) { finish.await(); """{"error":"Gateway timeout"}""" }
+            else """{"channel_ids":["one"]}"""
+        }
+        try {
+            f.controller.toggleLiveFavorite("one"); runCurrent()
+            f.controller.refreshLiveFavorites(); runCurrent()
+            assertTrue(f.controller.state.value.mutations.isPending(liveFavoriteTarget("one")))
+            finish.complete(Unit); advanceUntilIdle()
+            val state = f.controller.state.value
+            assertEquals(setOf("one"), state.liveFavorites)
+            assertTrue(state.mutations.entries.isEmpty())
+            assertEquals(listOf("PUT /api/profiles/1/live/one/favorite", "GET /api/profiles/1/live/favorites"), requests.toList())
+        } finally { finish.complete(Unit); f.close() }
+    }
+
+    @Test fun aReadForAnotherProfileCannotConfirmTheSameChannelOnAnOutstandingWrite() = runTest {
+        val finish = CompletableDeferred<Unit>()
+        val requests = EngineRequests<String>()
+        val f = Fixture(this, testScheduler, status = { request ->
+            if (request.method == HttpMethod.Put) HttpStatusCode.GatewayTimeout else HttpStatusCode.OK
+        }) { request ->
+            requests += request.url.encodedPath
+            if (request.method == HttpMethod.Put) { finish.await(); """{"error":"Gateway timeout"}""" }
+            else """{"channel_ids":["one"]}"""
+        }
+        try {
+            f.controller.toggleLiveFavorite("one"); runCurrent()
+            val writing = f.controller.state.value
+            f.controller.mutable.value = writing.copy(selectedProfile = "2", liveFavorites = emptySet(), mutations = PendingMutations())
+            f.controller.refreshLiveFavorites(); runCurrent()
+            assertEquals(setOf("one"), f.controller.state.value.liveFavorites)
+            assertEquals(listOf("/api/profiles/1/live/one/favorite", "/api/profiles/2/live/favorites"), requests.toList())
+            f.controller.mutable.value = writing
+            finish.complete(Unit); advanceUntilIdle()
+            assertFalse(f.controller.state.value.isLiveFavorite("one"))
+            assertTrue(f.controller.state.value.mutations.canRetry(liveFavoriteTarget("one")))
+        } finally { finish.complete(Unit); f.close() }
+    }
+
+    @Test fun aFavoriteReadFromBeforeTheLiveScopeResetCannotPublishInTheNewScope() = runTest {
+        val read = CompletableDeferred<Unit>()
+        val requests = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            requests += request.url.encodedPath
+            read.await(); """{"channel_ids":["one"]}"""
+        }
+        try {
+            f.controller.refreshLiveFavorites(); runCurrent()
+            assertEquals(listOf("/api/profiles/1/live/favorites"), requests.toList())
+            f.controller.resetLiveRequests()
+            f.controller.updateState { it.copy(liveFavorites = setOf("two")) }
+            read.complete(Unit); advanceUntilIdle()
+            assertEquals(setOf("two"), f.controller.state.value.liveFavorites)
+        } finally { read.complete(Unit); f.close() }
+    }
+
     @Test fun lateFavoriteResponseCannotChangeAnotherProfile() = runTest {
         val finish = CompletableDeferred<Unit>()
         val f = Fixture(this, testScheduler) { finish.await(); """{"channel_ids":["one"]}""" }

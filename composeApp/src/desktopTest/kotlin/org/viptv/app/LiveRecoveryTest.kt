@@ -15,6 +15,7 @@ import org.viptv.app.player.PlaybackErrorDetail
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.PresentationProof
+import org.viptv.app.player.TvPlaybackDiagnostics
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -66,6 +67,7 @@ class LiveRecoveryTest {
                             server.requests += "close:${path.removePrefix("/api/playback/")}"
                             json("{}")
                         }
+                        path.endsWith("/synthetic-channel/sources") -> json("""{"error":"fixture_lookup_failure"}""", HttpStatusCode.BadGateway)
                         path.startsWith("/api/playback/") -> json("{}", server.renewStatus)
                         path == PLAYBACK_FAILURES_PATH -> {
                             val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
@@ -111,6 +113,42 @@ class LiveRecoveryTest {
         controller.observePlaybackFor(input, PlayerFact.Failed); runCurrent()
     }
 
+    @Test fun tvDiagnosticsSeparateLiveLookupAdmissionAndPlayerStartupFailures() = runTest {
+        val lines = mutableListOf<String>()
+        val diagnostics = TvPlaybackDiagnostics(backgroundScope, lines::add)
+        val card = title.copy(identity = MediaIdentity("synthetic-channel", "channel", emptyList()))
+        fun withDiagnostics(server: Server = Server()) = controller(server).apply {
+            tvPlaybackDiagnostics = diagnostics
+            mutable.value = state.value.copy(sourceTitle = card)
+        }
+        val channel = LiveChannel("synthetic-channel", "synthetic-provider", card)
+        val lookup = withDiagnostics().apply {
+            mutable.value = state.value.copy(livePage = LivePage(channels = listOf(channel), groups = emptyList(),
+                connections = emptyList(), complete = true, availability = Availability.AVAILABLE))
+        }
+        lookup.playLive(channel.id); runCurrent()
+        assertNull(lookup.state.value.playback)
+
+        val denied = withDiagnostics(Server().apply { openStatus = HttpStatusCode.BadGateway })
+        denied.playSource(news); runCurrent()
+        assertNull(denied.state.value.playback)
+
+        val starting = withDiagnostics()
+        starting.playSource(news); runCurrent()
+        val input = assertNotNull(starting.state.value.playback)
+        fail(starting, input, PlaybackErrorDetail("fixture_failure", detail = "synthetic exception body"))
+
+        val events = Regex("tv_playback attempt=([0-9a-f]{16}) (.*)")
+        val (attempts, facts) = lines.map { assertNotNull(events.matchEntire(it)).destructured.let { (id, fact) -> id to fact } }.unzip()
+        assertEquals(3, attempts.distinct().size)
+        assertEquals(listOf(
+            "stage=live_lookup_failed delivery=unknown selected_audio=unknown decoder=unknown output=unknown",
+            "stage=live_admission_failed delivery=unknown selected_audio=unknown decoder=unknown output=unknown",
+            "stage=player_startup_failed delivery=direct selected_audio=unknown decoder=unknown output=unknown",
+        ), facts)
+        starting.closePlayer()
+    }
+
     private fun TestScope.playOn(controller: ApplicationController, seconds: Int, from: Long = 12_000) {
         val input = assertNotNull(controller.state.value.playback)
         for (second in 1..seconds) {
@@ -152,8 +190,8 @@ class LiveRecoveryTest {
         val controller = controller(server)
         tune(controller, shown = false)
         present(controller, statesEnd = true)
-        playOn(controller, 5)
         repeat(2) { round ->
+            playOn(controller, 70)
             end(controller)
             assertEquals(PlaybackFailure.RecordingEnded, controller.state.value.playbackFailure)
             assertFalse(controller.state.value.liveReconnecting)
@@ -275,13 +313,13 @@ class LiveRecoveryTest {
     }
 
     @Test fun aChannelThatPlaysForMoreThanAMinuteKeepsItsTries() {
-        for (lose in losses) runTest {
+        for ((kind, lose) in losses.withIndex()) runTest {
             val controller = controller(Server())
             play(controller)
             repeat(liveRecoveryDelaysMillis.size + 3) { drop ->
                 playOn(controller, 61, from = 12_000 + drop * 5_000L)
                 lose(controller)
-                assertEquals(1, controller.liveRecovery?.attempts, "drop #$drop")
+                assertEquals(kind, controller.liveRecovery?.attempts, "drop #$drop")
                 later(liveRecoveryDelaysMillis[0])
                 present(controller)
             }
@@ -309,6 +347,66 @@ class LiveRecoveryTest {
         assertNotNull(controller.liveRecovery, "waiting for media begins the minute anew")
         playOn(controller, 3, from = 129_000)
         assertNull(controller.liveRecovery)
+        controller.closePlayer()
+    }
+
+    @Test fun aStreamThatClosesAfterPlayingOnReconnectsAtOnceForAsLongAsItPlays() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        play(controller)
+        repeat(20) { drop ->
+            playOn(controller, 42, from = drop * 1_000L)
+            end(controller)
+            assertEquals(2 + drop, server.opens, "drop #$drop waits for nothing")
+            assertEquals(0, controller.liveRecovery?.attempts, "drop #$drop")
+            assertTrue(controller.state.value.liveReconnecting, "drop #$drop")
+            assertFalse(controller.state.value.paused, "drop #$drop")
+            present(controller)
+            assertFalse(controller.state.value.liveReconnecting, "drop #$drop")
+        }
+        assertNull(controller.state.value.playbackFailure)
+        assertEquals(news.id, controller.state.value.playingSource?.id)
+        controller.closePlayer()
+    }
+
+    @Test fun aClipThatEndsAtOnePlaceUsesUpItsTriesInsteadOfRepeating() {
+        for (statesEnd in listOf(false, true)) runTest {
+            val server = Server()
+            val controller = controller(server)
+            tune(controller, shown = false)
+            controller.mutable.value = controller.state.value.copy(sources = listOf(news))
+            present(controller, statesEnd = statesEnd)
+            playOn(controller, 30)
+            end(controller)
+            assertEquals(2, server.opens, "the first end may be a closed connection")
+            for (wait in liveRecoveryDelaysMillis) {
+                present(controller, statesEnd = statesEnd)
+                playOn(controller, 30)
+                end(controller)
+                later(wait)
+            }
+            present(controller, statesEnd = statesEnd)
+            playOn(controller, 30)
+            end(controller)
+            assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure, "statesEnd=$statesEnd")
+            later(600_000)
+            assertEquals(2 + liveRecoveryDelaysMillis.size, server.opens, "statesEnd=$statesEnd")
+            controller.closePlayer()
+        }
+    }
+
+    @Test fun aRefusedReconnectAfterPlayingOnWaitsLikeAnyFailure() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        play(controller)
+        playOn(controller, 42)
+        server.openStatus = HttpStatusCode.BadGateway
+        end(controller)
+        assertEquals(1, controller.liveRecovery?.attempts)
+        server.openStatus = HttpStatusCode.OK
+        later(liveRecoveryDelaysMillis[0])
+        present(controller)
+        assertFalse(controller.state.value.liveReconnecting)
         controller.closePlayer()
     }
 
@@ -471,7 +569,6 @@ class LiveRecoveryTest {
             val server = Server()
             val controller = controller(server)
             tune(controller, shown)
-            controller.liveGatewayFallback += news.id
             for (wait in liveRecoveryDelaysMillis) {
                 hang(controller)
                 assertTrue(controller.state.value.liveReconnecting, case)
@@ -494,22 +591,21 @@ class LiveRecoveryTest {
             val noPicture = PlayerFact.Working(9_000_000, 0, fed = true)
             tune(controller, shown)
             showsNothing(controller, noPicture)
-            if (shown) {
-                advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
-                assertEquals(2, server.opens)
-                showsNothing(controller, noPicture)
-            }
+            advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
             assertEquals(news.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(setOf(news.id), controller.liveGatewayFallback, "shown=$shown")
-            val opens = if (shown) 3 else 2
-            assertEquals(opens, server.opens, "shown=$shown")
+            assertTrue(controller.liveGatewayFallback.isEmpty(), "shown=$shown")
+            assertEquals(2, server.opens, "shown=$shown")
             showsNothing(controller, noPicture)
             assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(opens + 1, server.opens, "shown=$shown")
-            repeat(20) { if (controller.state.value.playbackFailure == null) { showsNothing(controller, noPicture); advanceTimeBy(liveRecoveryDelaysMillis.last() + 1); runCurrent() } }
+            assertEquals(3, server.opens, "shown=$shown")
+            for (delay in liveRecoveryDelaysMillis) {
+                showsNothing(controller, noPicture)
+                advanceTimeBy(delay + 1); runCurrent()
+            }
+            showsNothing(controller, noPicture)
             assertEquals(PlaybackFailure.DeviceStalled, controller.state.value.playbackFailure, "shown=$shown")
             assertEquals(sport.id, controller.state.value.playingSource?.id, "shown=$shown")
-            assertEquals(opens + 2 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
+            assertEquals(3 + liveRecoveryDelaysMillis.size, server.opens, "shown=$shown")
             controller.closePlayer()
         }
     }

@@ -13,6 +13,7 @@ import org.viptv.app.components.useArtworkMemory
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.SubtitlePicks
+import org.viptv.app.player.TvPlaybackDiagnostics
 import org.viptv.app.player.subtitleRule
 import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.CrashReportStore
@@ -41,6 +42,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     downloads: org.viptv.app.downloads.Downloads? = org.viptv.app.downloads.platformDownloads(),
     internal val passwordSaver: PasswordSaver = platformPasswordSaver(),
     internal val playbackPlatform: ClientPlatform = defaultClientPlatform()) {
+    internal var tvPlaybackDiagnostics: TvPlaybackDiagnostics? = null
     internal val downloadEngine = downloads as? org.viptv.app.downloads.DownloadEngine
     internal val mutable = MutableStateFlow(ApplicationState(starting = true))
     val state = mutable.asStateFlow()
@@ -93,6 +95,9 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveDirectoryRequest = 0L
     internal val liveGuideFetchedAt = mutableMapOf<String, kotlin.time.TimeMark>()
     internal var liveFavoriteVersion = 0L
+    internal var liveFavoriteReadRequest = 0L
+    internal var liveFavoriteAppliedRead = 0L
+    internal val liveFavoriteAttempts = mutableMapOf<String, LiveFavoriteAttempt>()
     internal var liveFavoriteScope = 0L
     internal var detailPagingJob: Job? = null
     internal var libraryHydration: Job? = null
@@ -129,9 +134,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackRenewal: Job? = null
     internal var seekReopenSettle: Job? = null
     internal var seekReopenOpen: Job? = null
-    internal var leaseOpener: PlaybackLeaseOpener = PlaybackLeaseOpener { remote, source, profile, forceGateway, positionMillis, stage ->
-        remote.openPlayback(source, profile, forceGateway = forceGateway, positionMillis = positionMillis, capability = { capability() }, stage = stage)
-    }
+    internal var leaseOpener: PlaybackLeaseOpener = ServerPlaybackLeases { capability() }
     internal var resumeAfterRenewal: org.viptv.app.player.PlaybackInput? = null
     internal val inFront = MutableStateFlow(true)
     internal var viewerPresent by androidx.compose.runtime.mutableStateOf(true)

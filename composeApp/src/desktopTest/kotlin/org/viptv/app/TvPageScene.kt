@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import org.jetbrains.skia.Bitmap
+import org.viptv.app.components.LocalMarqueeWait
 import org.viptv.app.components.READS_IN_FULL
+import org.viptv.app.components.frameDelay
 import org.viptv.app.components.TruncationReasonKey
 import org.viptv.app.theme.LocalTvTextScale
 
@@ -55,7 +57,7 @@ internal class TvPageScene(images: DeterministicImageLoaderRule, private val sur
     private var frame = 0L
     private var height by mutableStateOf(surface.heightDp)
     private val scene: ImageComposeScene = uiScene(surface.width, surface.height, Density(surface.density, surface.fontScale)) {
-        CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale) {
+        CompositionLocalProvider(LocalTvTextScale provides surface.tvTextScale, LocalMarqueeWait provides ::frameDelay) {
             Box(Modifier.fillMaxWidth().height(height.dp)) { page.content(surface) }
         }
     }

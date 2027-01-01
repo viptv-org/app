@@ -28,7 +28,10 @@ class ErrorSlateClipTest {
 
     @Test fun aSlateVideoIsReportedAndAMovingOrSlowSceneNeverIs() = runBlocking {
         MpvLocale.requireNumericCLocale()
-        assertEquals(true, detect { _, _, _ -> 0x101418 }, "a still image for its whole length")
+        assertEquals(true, detect { _, x, y ->
+            if (x in 160..480 && y in 150..190) 0xf0f0f0 else 0x101418
+        }, "a bright caption on a dark still")
+        assertEquals(false, detect { _, _, _ -> 0x101418 }, "blank capture")
         assertEquals(false, detect { frame, x, y -> (x + y + 5 * frame and 0xFF) * 0x010101 }, "a moving test pattern")
         assertEquals(false, detect { frame, x, _ -> bars[(x + frame / 4) * bars.size / 800] }, "a slow pan over a still shot")
     }

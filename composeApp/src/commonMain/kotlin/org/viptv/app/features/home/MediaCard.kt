@@ -1,10 +1,8 @@
 package org.viptv.app.features.home
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
@@ -22,16 +20,17 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -53,11 +52,12 @@ import org.viptv.app.components.InputPopup
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HoverFill
-import org.viptv.app.components.pointerHovered
 import org.viptv.app.components.pressScale
 import org.viptv.app.components.responseSpec
 import org.viptv.app.components.WatchedBadge
 import org.viptv.app.components.cardChip
+import org.viptv.app.components.insetFocusOutline
+import org.viptv.app.features.details.remainingMinutesLabel
 import org.viptv.app.components.caughtUpCaption
 import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.LocalNextEpisodes
@@ -71,7 +71,7 @@ import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.components.LocalCardOverflow
 import org.viptv.app.components.LocalPointerHover
-import org.viptv.app.components.isKeyboardFocusVisible
+import org.viptv.app.components.LocalKeyboardFocusVisible
 import org.viptv.app.components.newEpisodesDescription
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.holdMenu
@@ -92,6 +92,8 @@ internal class CardActions(
     val chooseSource: ((Card) -> Unit)? = null,
     val playFromStart: ((Card) -> Unit)? = null,
     val markWatched: ((Card) -> Unit)? = null,
+    val enrichSummary: ((Card) -> Unit)? = null,
+    val summary: ((Card) -> Card?)? = null,
 )
 
 internal val LocalCardActions = compositionLocalOf<CardActions?> { null }
@@ -100,11 +102,13 @@ internal val LocalCardActions = compositionLocalOf<CardActions?> { null }
 fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabels: Boolean = true, onFocus: (Card) -> Unit = {}, open: (Card) -> Unit, labelScale: Float = 1f, cornerRadius: androidx.compose.ui.unit.Dp = 8.dp, focusWidth: androidx.compose.ui.unit.Dp = 3.dp, showFocusOutline: Boolean = true, modifier: Modifier = Modifier,
     watchedBadgeSize: Dp? = null,
     select: ((Card) -> Unit)? = null,
-    onHover: (Boolean) -> Unit = {},
+    onHover: ((Boolean) -> Unit)? = null,
     scale: Float = 1f,
-    searchQuery: String? = null) {
+    searchQuery: String? = null,
+    progressCard: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val accent = Palette.accent
+    val remaining = if (progressCard && (card.metadata?.runtime_minutes ?: 0) > 0) remainingMinutesLabel(card) else null
     val actions = LocalCardActions.current
     val removal = LocalListRemoval.current
     val menu = actions != null || removal != null
@@ -116,23 +120,24 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
     val desktop = LocalPointerHover.current
     val television = !desktop && !LocalCardOverflow.current
     val gapScale = if (television) scale else 1f
-    val hover = remember { MutableInteractionSource() }
     val press = remember { MutableInteractionSource() }
-    val hovered by hover.collectIsHoveredAsState()
-    val pointerHovered = hover.pointerHovered()
-    val keyboardFocus = isKeyboardFocusVisible()
-    val focusVisible = focused && keyboardFocus
-    val hoverFade by animateFloatAsState(if (pointerHovered) 1f else 0f, responseSpec(), label = "Card hover")
-    val ringFade by animateFloatAsState(if (pointerHovered && !(focusVisible && showFocusOutline)) 1f else 0f, responseSpec(), label = "Card hover ring")
-    LaunchedEffect(hovered) { onHover(hovered) }
+    // The clickable already reports hover. Touch and remote cards never need a pointer overlay.
+    val hovered = if (desktop || onHover != null) press.collectIsHoveredAsState() else null
+    if (onHover != null && hovered != null) {
+        val over = hovered.value
+        LaunchedEffect(over) { onHover(over) }
+    }
+    val keyboard = LocalKeyboardFocusVisible.current
+    val focusVisible = focused && keyboard.drawn
     var menuAt by remember { mutableStateOf<IntOffset?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf<MutationTarget?>(null) }
-    val saved = actions?.isSaved?.invoke(card) == true
     val activate = select ?: actions?.play ?: open
-    Column(modifier.bringIntoViewRequester(rememberFailureReveal(pressed)).width(width.dp).hoverable(hover)
+    val reveal = if (pressed != null) Modifier.bringIntoViewRequester(rememberFailureReveal(pressed)) else Modifier
+    val hold = if (television && menu) Modifier.tvHold(onHold = { menuOpen = true }) else Modifier
+    Column(modifier.then(reveal).width(width.dp)
         .secondaryClickMenu(desktop || removal != null) { menuAt = it; menuOpen = true }
-        .tvHold(enabled = television && menu, onHold = { menuOpen = true })
+        .then(hold)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(card) }
         .titleNewTabClick(card)
         .pointerClickable(interactionSource = press, indication = null) { (select ?: open)(card) }
@@ -155,16 +160,24 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 if (watchedBadgeSize != null) WatchedBadge(watchedBadgeSize, Modifier.align(Alignment.TopEnd))
                 else ArtWatchedBadge(Modifier.matchParentSize())
             }
-            if (hoverFade > 0f) CardHoverPlay(Modifier.matchParentSize().graphicsLayer { alpha = hoverFade })
-            // Touch has no context menu, so the menu gets a target of its own.
-            if (LocalCardOverflow.current && menu) {
+            if (desktop && hovered != null) CardHover(hovered, Modifier.matchParentSize(), content = { CardHoverPlay(it) })
+            if (remaining != null) {
+                Text(remaining, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 11.dp)
+                    .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .78f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp), color = Color.White,
+                    fontSize = (if (width < 220) 11 else 12).sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (LocalCardOverflow.current && menu && !(progressCard && showLabels)) {
                 var at by remember { mutableStateOf(IntOffset.Zero) }
                 val more = remember { MutableInteractionSource() }
                 Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                    .onGloballyPositioned { at = IntOffset(it.positionInParent().x.roundToInt(), it.positionInParent().y.roundToInt()) }
-                    .size(44.dp).pressScale(more, Motion.button).clip(CircleShape).background(HoverFill.cardScrim)
+                    .onPlaced {
+                        val offset = it.positionInParent()
+                        at = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+                    }
+                    .size(44.dp).pressScale(more, Motion.button).background(HoverFill.cardScrim, CircleShape)
                     .pointerClickable(interactionSource = more, indication = null, role = Role.Button,
-                        onClickLabel = "More actions", shape = CircleShape) { menuAt = at; menuOpen = true },
+                        onClickLabel = "More actions") { menuAt = at; menuOpen = true },
                     contentAlignment = Alignment.Center) {
                     Icon(Lucide.Ellipsis, "More actions", Modifier.size(20.dp), tint = Palette.text)
                 }
@@ -183,21 +196,56 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 }
             }
             // A focused card draws only its focus outline, never the hover ring as well.
-            if (ringFade > 0f) CardHoverRing(cornerRadius, Modifier.matchParentSize().graphicsLayer { alpha = ringFade })
-            if (showFocusOutline) org.viptv.app.components.FocusOutline(focused, cornerRadius, focusWidth, Modifier.matchParentSize())
+            if (desktop && hovered != null) CardHover(hovered, Modifier.matchParentSize(), hidden = focusVisible && showFocusOutline) {
+                CardHoverRing(cornerRadius, it)
+            }
+            if (showFocusOutline) {
+                // Touch scrolling does not need a focus animation on every poster.
+                // Retain the outline after its first keyboard focus for fade-out.
+                val keyboardUsed = remember { mutableStateOf(false) }
+                if (focusVisible && !keyboardUsed.value) SideEffect { keyboardUsed.value = true }
+                if (desktop || television || focusVisible || keyboardUsed.value)
+                    org.viptv.app.components.FocusOutline(focused, cornerRadius, focusWidth, Modifier.matchParentSize())
+            }
         }
         if (showLabels) {
             Spacer(Modifier.height(9.dp * gapScale))
-            val title = remember(card.title, searchQuery) {
-                searchQuery?.takeIf { it.isNotBlank() }?.let { searchMatchHighlight(card.title, it) } ?: AnnotatedString(card.title)
+            val captions = @Composable {
+                val weight = if (progressCard) FontWeight.SemiBold else FontWeight.Medium
+                if (searchQuery.isNullOrBlank()) {
+                    Text(card.title, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
+                        fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    val highlighted = remember(card.title, searchQuery) { searchMatchHighlight(card.title, searchQuery) }
+                    Text(highlighted, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp,
+                        fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            Text(title, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (progressCard && menu) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { captions() }
+                    var buttonFocused by remember { mutableStateOf(false) }
+                    var buttonAt by remember { mutableStateOf(IntOffset.Zero) }
+                    Box(Modifier.size(44.dp).onPlaced { button ->
+                        val base = button.parentLayoutCoordinates?.parentLayoutCoordinates ?: return@onPlaced
+                        val offset = base.localPositionOf(button, Offset.Zero)
+                        buttonAt = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+                    }.onFocusChanged { buttonFocused = it.isFocused }
+                        .insetFocusOutline(buttonFocused, 22.dp)
+                        .pointerClickable(role = Role.Button, onClickLabel = "More actions", shape = CircleShape) {
+                            menuAt = buttonAt
+                            menuOpen = true
+                        }, contentAlignment = Alignment.Center) {
+                        Icon(Lucide.Ellipsis, "More actions", Modifier.size(19.dp), tint = Palette.secondary)
+                    }
+                }
+            } else captions()
         }
         if (!television) TitleFailures(card, removal, Modifier.fillMaxWidth().padding(top = 6.dp * gapScale), scale = labelScale.coerceAtLeast(1f), retry = true)
-        if (menu) {
+        if (menu && (menuOpen || menuAt != null)) {
+            val saved = actions?.isSaved?.invoke(card) == true
             val present: @Composable () -> Unit = {
                 CardMenu(card, saved, removal, actions,
                     onDismiss = { menuOpen = false },
@@ -232,16 +280,37 @@ private fun CardArtwork(card: Card, portrait: Boolean, slotW: Int, slotH: Int, l
 internal const val MEDIA_CARD_HOVER_TAG = "media-card-hover"
 internal const val MEDIA_CARD_HOVER_RING_TAG = "media-card-hover-ring"
 
+// Keep only the overlay alive through fade-out. Animation ticks update its
+// layer without rebuilding the artwork, text, menus or click handlers.
+@Composable
+private fun CardHover(hovered: State<Boolean>, modifier: Modifier, hidden: Boolean = false, content: @Composable (Modifier) -> Unit) {
+    val show = hovered.value && !hidden
+    var visible by remember { mutableStateOf(false) }
+    if (!show && !visible) return
+    val opacity = remember { Animatable(0f) }
+    val spec = responseSpec<Float>()
+    LaunchedEffect(show, spec) {
+        visible = true
+        opacity.animateTo(if (show) 1f else 0f, spec)
+        visible = show
+    }
+    // Leave the input frame free of overlay layout while opacity is still zero.
+    if (visible) content(modifier.graphicsLayer { alpha = opacity.value })
+}
+
 @Composable
 private fun CardHoverPlay(modifier: Modifier) {
-    Box(modifier.background(Color.Black.copy(alpha = .28f)).testTag(MEDIA_CARD_HOVER_TAG), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = .58f))
-                .border(1.dp, Color.White.copy(alpha = .32f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(18.dp), tint = Palette.text)
+    val play = painterResource(Res.drawable.ic_play_zip)
+    val tint = remember { ColorFilter.tint(Palette.text) }
+    Canvas(modifier.testTag(MEDIA_CARD_HOVER_TAG)) {
+        drawRect(Color.Black.copy(alpha = .28f))
+        val radius = 48.dp.roundToPx() / 2f
+        val stroke = 1.dp.roundToPx().coerceAtLeast(1).toFloat()
+        drawCircle(Color.Black.copy(alpha = .58f), radius)
+        drawCircle(Color.White.copy(alpha = .32f), radius - stroke / 2f, style = Stroke(stroke))
+        val icon = 18.dp.roundToPx().toFloat()
+        translate((size.width - icon) / 2f, (size.height - icon) / 2f) {
+            with(play) { draw(Size(icon, icon), colorFilter = tint) }
         }
     }
 }

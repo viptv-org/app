@@ -1,0 +1,41 @@
+{
+  "reflection": [
+    { "type": "java.rmi.MarshalledObject", "methods": [
+      { "name": "<init>", "parameterTypes": ["java.lang.Object"] },
+      { "name": "get", "parameterTypes": [] }
+    ] },
+    {"type": "java.awt.Desktop$Action", "jniAccessible": true, "fields": [{"name": "BROWSE"}, {"name": "MAIL"}, {"name": "OPEN"}]},
+    {"type": "java.util.ArrayList", "jniAccessible": true, "methods": [{"name": "add", "parameterTypes": ["java.lang.Object"]}, {"name": "clear", "parameterTypes": []}]},
+    {"type": "sun.awt.X11.XDesktopPeer", "jniAccessible": true, "fields": [{"name": "supportedActions"}]},
+    { "type": "sun.awt.X11.XToolkit", "fields": [{ "name": "awtAppClassName" }] },
+    { "type": "uniffi.viptv_core.UniffiCallbackInterfaceSecretStoreMethod2", "allDeclaredMethods": true },
+    { "type": "org.jetbrains.skiko.SkiaLayer", "methods": [{ "name": "getFrameDriver$skiko", "parameterTypes": [] }] },
+    { "type": "org.jetbrains.skiko.renderer.FrameDriver", "fields": [{ "name": "producer" }] },
+    { "type": "org.jetbrains.skiko.renderer.FrameProducer", "fields": [{ "name": "renderer" }] },
+    { "type": "org.jetbrains.skiko.renderer.AbstractOpenGLRenderer", "fields": [{ "name": "glContext" }] },
+    { "type": "org.viptv.app.player.mpv.MpvGlxContext$ProcAddress", "allDeclaredMethods": true },
+    { "type": { "proxy": ["org.viptv.app.player.LibCClose"] } },
+    { "type": { "proxy": ["org.viptv.app.player.LibCEvents"] } },
+    { "type": { "proxy": ["org.viptv.app.player.LibDBus"] } },
+    { "type": { "proxy": ["org.viptv.app.player.mpv.MpvX11"] } },
+    { "type": { "proxy": ["org.viptv.app.player.mpv.MpvGlx"] } }
+  ],
+  "resources": [
+    { "glob": "VIPTV.cfg" },
+    { "glob": "icudtl.dat" },
+    { "glob": "skiko-windows-x64.dll" },
+    { "glob": "skiko-windows-x64.dll.sha256" },
+    { "glob": "win32-x86-64/*" },
+    { "glob": "mpv-runtime/win32-x86-64/*" },
+    { "glob": "torrent-runtime/win32-x86-64/*" },
+    { "glob": "com/sun/jna/win32-x86-64/jnidispatch.dll" },
+    { "glob": "composeResources/**" },
+    { "glob": "viptv-app-icon*.png" },
+    { "glob": "libskiko-linux-x64.so" },
+    { "glob": "libskiko-linux-x64.so.sha256" },
+    { "glob": "linux-x86-64/*" },
+    { "glob": "mpv-runtime/linux-x86-64/*" },
+    { "glob": "torrent-runtime/linux-x86-64/*" },
+    { "glob": "com/sun/jna/linux-x86-64/libjnidispatch.so" }
+  ]
+}

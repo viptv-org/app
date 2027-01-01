@@ -200,7 +200,7 @@ class BrowseTryAgainTest {
         assertEquals(asked.distinct(), asked, "a second press asked again")
         showing("movie")
         frames(30)
-        assertEquals(listOf("${server.title("movie")}, Movie"), focused())
+        assertEquals(listOf(server.title("movie")), focused())
     }
 
     @Test fun theRemoteLandsOnTheFirstTitleOfAFilterThatFailed() = RetryApp(Surfaces.tv, images, density = 1f).use { app ->
@@ -208,6 +208,10 @@ class BrowseTryAgainTest {
             controller.navigate(Screen.Movies)
             showing("movie")
             frames(20)
+            key(Key.DirectionDown); frames(20)
+            assertEquals(listOf("Play"), focused())
+            key(Key.DirectionDown); frames(20)
+            assertEquals(listOf("${server.title("movie")}, Movie"), focused())
             repeat(3) { key(Key.DirectionDown); frames(20) }
             assertEquals(listOf("Harbor Lights 22, Movie"), focused())
             fail(everything) { controller.browseFilter("genre", "Comedy") }
@@ -215,7 +219,7 @@ class BrowseTryAgainTest {
             press()
             showing("movie")
             frames(30)
-            assertEquals(listOf("${server.title("movie")}, Movie"), focused())
+            assertEquals(listOf(server.title("movie")), focused())
         }
     }
 

@@ -2,10 +2,9 @@ package org.viptv.app.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -18,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.viptv.app.theme.LocalAccent
 
 internal object Motion {
@@ -49,29 +50,37 @@ internal fun hoverFill(source: InteractionSource, rest: Color, hovered: Color? =
 @Composable
 internal fun Modifier.pressScale(source: InteractionSource, pressed: Float): Modifier {
     if (pressed >= 1f || LocalTvFocusAnchoring.current || LocalReducedMotion.current) return this
-    var down by remember(source) { mutableStateOf(false) }
-    var cancelled by remember(source) { mutableStateOf(false) }
-    LaunchedEffect(source) {
+    // Scrolling a new shelf into view should start no animations. Only the
+    // pressed control needs an Animatable or an extra graphics layer.
+    var scale by remember(source, pressed) { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
+    LaunchedEffect(source, pressed) {
+        var animation: Job? = null
+        var active: PressInteraction.Press? = null
         source.interactions.collect { interaction ->
             when (interaction) {
-                is PressInteraction.Press -> { down = true; cancelled = false }
-                is PressInteraction.Release -> { down = false; cancelled = false }
-                is PressInteraction.Cancel -> { down = false; cancelled = true }
+                is PressInteraction.Press -> {
+                    active = interaction
+                    animation?.cancel()
+                    val motion = scale ?: Animatable(1f).also { scale = it }
+                    animation = launch { motion.animateTo(pressed, tween(Motion.response, easing = Motion.standard)) }
+                }
+                is PressInteraction.Release -> if (interaction.press === active) {
+                    active = null
+                    animation?.cancel()
+                    val motion = scale ?: return@collect
+                    animation = launch {
+                        if (motion.value != 1f) motion.animateTo(1f, tween(Motion.arrive, easing = Motion.standard))
+                        scale = null
+                    }
+                }
+                is PressInteraction.Cancel -> if (interaction.press === active) {
+                    active = null
+                    animation?.cancel()
+                    scale = null
+                }
             }
         }
     }
-    val scale = remember(source) { Animatable(1f) }
-    LaunchedEffect(down, cancelled) {
-        val spec: AnimationSpec<Float> = when {
-            cancelled -> snap()
-            down -> tween(Motion.response, easing = Motion.standard)
-            else -> tween(Motion.arrive, easing = Motion.standard)
-        }
-        scale.animateTo(if (down) pressed else 1f, spec)
-    }
-    // A card at rest draws no layer. Every card in a shelf is painted on each
-    // scroll frame, so an identity graphicsLayer there is pure per-frame cost.
-    val current = scale.value
-    if (current == 1f) return this
-    return graphicsLayer { scaleX = current; scaleY = current }
+    val motion = scale ?: return this
+    return graphicsLayer { scaleX = motion.value; scaleY = scaleX }
 }

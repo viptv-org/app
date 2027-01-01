@@ -121,7 +121,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
             TvAction(Modifier.widthIn(min = (if (extras.resume != null) 420 else 260).dp * scale).width(IntrinsicSize.Max).heightIn(min = 72.dp * scale)
                 .then(if (!actions.directPlay && hold != null) Modifier.tvHold(onHold = hold) else Modifier)
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel },
-                scale = scale, primary = true, ring = false, requester = first, activate = play,
+                scale = scale, primary = true, requester = first, activate = play,
                 contentPadding = PaddingValues(horizontal = 28.dp * scale)) { tint ->
                 Box(Modifier.fillMaxWidth().heightIn(min = 52.dp * scale)) {
                     Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(vertical = (if (actions.resumeProgress == null) 0 else 10).dp * scale),
@@ -153,7 +153,6 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                 TvAction(
                     Modifier.heightIn(min = 72.dp * scale).semantics { contentDescription = CHOOSE_SOURCE_LABEL },
                     scale = scale,
-                    ring = false,
                     activate = chooseSource,
                     contentPadding = PaddingValues(horizontal = 24.dp * scale),
                 ) { ink ->
@@ -176,7 +175,6 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                 modifier = Modifier.heightIn(min = 72.dp * scale).then(if (retry) Modifier else Modifier.saveActionName(actions.saved)),
                 scale = scale,
                 cornerRadius = 36.dp * scale,
-                ring = false,
                 activate = { if (retry) mutations.retry(mutationTarget) else save() },
                 contentPadding = PaddingValues(horizontal = TvRetryPadding * scale),
             ) { ink ->
@@ -191,7 +189,6 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                     modifier = Modifier.heightIn(min = 72.dp * scale).semantics { contentDescription = RESTART_LABEL },
                     scale = scale,
                     cornerRadius = 36.dp * scale,
-                    ring = false,
                     activate = restart,
                     contentPadding = PaddingValues(horizontal = 24.dp * scale),
                 ) { ink ->

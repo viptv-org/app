@@ -22,21 +22,21 @@ class Media3PcmProbeTest {
     @Test fun analysisRequiresKnownStaticZeroOriginWithoutMillisecondTruncation() {
         val window = Timeline.Window()
         window.positionInFirstPeriodUs = 0
-        assertTrue(nativeSubtitleWindowEligible(window))
+        assertTrue(staticMediaWindow(window))
         window.positionInFirstPeriodUs = 500
         assertEquals(0L, window.positionInFirstPeriodMs)
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.positionInFirstPeriodUs = C.TIME_UNSET
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.positionInFirstPeriodUs = 0
         window.isPlaceholder = true
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.isPlaceholder = false
         window.isDynamic = true
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
         window.isDynamic = false
         window.liveConfiguration = MediaItem.LiveConfiguration.Builder().build()
-        assertFalse(nativeSubtitleWindowEligible(window))
+        assertFalse(staticMediaWindow(window))
     }
 
     private var writes = 0
@@ -95,6 +95,25 @@ class Media3PcmProbeTest {
         probe.reset()
         assertFalse(probe.passthrough)
         assertNull(probe.sinkMimeType)
+    }
+
+    @Test fun diagnosticOutputDistinguishesUnknownPcmAndPassthrough() {
+        val probe = Media3PcmProbe(sink)
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
+        fun configure(mime: String, encoding: Int) {
+            probe.configure(AudioSink.AudioSinkConfig.Builder(Format.Builder().setSampleMimeType(mime)
+                .setPcmEncoding(encoding).setSampleRate(48_000).setChannelCount(2).build()).build())
+        }
+        configure(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_FLOAT)
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
+        assertTrue(probe.handleBuffer(ByteBuffer.wrap(ByteArray(4)), 0, 1))
+        assertEquals(TvAudioOutput.PCM, probe.audioOutput)
+        configure(MimeTypes.AUDIO_AC3, Format.NO_VALUE)
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
+        assertTrue(probe.handleBuffer(ByteBuffer.wrap(ByteArray(4)), 0, 1))
+        assertEquals(TvAudioOutput.PASSTHROUGH, probe.audioOutput)
+        probe.reset()
+        assertEquals(TvAudioOutput.UNKNOWN, probe.audioOutput)
     }
 
     @Test fun floatPcmIsNotAPassthroughFormat() {

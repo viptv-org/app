@@ -28,6 +28,7 @@ import org.viptv.app.cast.defaultMediaReceiverFacts
 import org.viptv.app.version.BuildVersion
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -35,8 +36,8 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AndroidPlaybackAdmissionTest {
-    @Test fun televisionSendsDecoderLimitsForInspectedMp4AndHls() = runBlocking {
-        PlaybackServer(delivery = """{"kind":"gateway","url":"https://media.example/movie.mp4","format":"mp4"}""").use { server ->
+    @Test fun televisionSendsDecoderLimitsAndKeepsAudioSelectionLocal() = runBlocking {
+        PlaybackServer().use { server ->
             server.remote.bootstrap()
             server.remote.rankSources("1", listOf(httpSource), RankingContext())
             val capability = DeviceCapability(
@@ -56,7 +57,7 @@ class AndroidPlaybackAdmissionTest {
             assertTrue(client.getValue("can_play_direct").jsonPrimitive.boolean)
             assertTrue(client.getValue("supports_required_audio_index").jsonPrimitive.boolean)
             assertFalse(admission.getValue("force_gateway").jsonPrimitive.boolean)
-            assertEquals("ja", admission.getValue("audio_language").jsonPrimitive.content)
+            assertNull(admission["audio_language"])
             assertEquals(hlsContainers + "mp4", client.containers())
             val (avc, hevc) = client.getValue("video").jsonArray.map { it.jsonObject }
             assertEquals("h264", avc.getValue("codec").jsonPrimitive.content)
@@ -68,7 +69,7 @@ class AndroidPlaybackAdmissionTest {
             assertFalse(hevc.getValue("ten_bit").jsonPrimitive.boolean)
             assertNull(hevc["hdr"])
             assertEquals("https://media.example/movie.mp4", lease.input.uri)
-            assertTrue(lease.gateway)
+            assertFalse(lease.gateway)
             assertFalse(lease.reopensForSeek)
             lease.close()
         }
@@ -109,6 +110,18 @@ class AndroidPlaybackAdmissionTest {
             assertFalse(lease.gateway)
             assertEquals(3, lease.input.requiredAudioIndex)
             lease.close()
+        }
+    }
+
+    @Test fun neitherPhoneNorTelevisionAcceptsGatewayMedia() = runBlocking {
+        for (platform in listOf(ClientPlatform.AndroidPhone, ClientPlatform.AndroidTv)) {
+            PlaybackServer(platform, """{"kind":"gateway","url":"https://media.example/movie.mp4","format":"mp4"}""").use { server ->
+                val failure = assertFailsWith<RemoteFailure> {
+                    server.remote.openPlayback(httpSource, "1", forceGateway = true, torrents = null, capability = { DeviceCapability() })
+                }
+                assertEquals("delivery_unsupported", failure.code)
+                assertFalse(server.admissions.single().getValue("force_gateway").jsonPrimitive.boolean)
+            }
         }
     }
 
@@ -159,6 +172,17 @@ class AndroidPlaybackAdmissionTest {
             assertTrue(lease.input.localTorrent)
             assertFalse(lease.gateway)
             lease.close()
+        }
+    }
+
+    @Test fun aTorrentWithoutItsRuntimeIsNeverRequested() = runBlocking {
+        for (platform in listOf(ClientPlatform.AndroidPhone, ClientPlatform.AndroidTv)) PlaybackServer(platform = platform).use { server ->
+            server.remote.bootstrap()
+            val failure = assertFailsWith<NativeTorrentFailure> {
+                server.remote.openPlayback(httpSource.copy(delivery = "torrent"), "1", torrents = null, capability = { DeviceCapability() })
+            }
+            assertFalse(failure.admitted)
+            assertTrue(server.admissions.snapshot().isEmpty())
         }
     }
 

@@ -2,7 +2,6 @@ package org.viptv.app.features.home
 
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyRow as LazyRow
-import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -45,25 +44,37 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     play: (Card) -> Unit = open,
     gutter: Dp = 0.dp,
     seeAllFor: (HomeRow) -> RowSeeAll? = { null }, openSeeAll: (RowSeeAll) -> Unit = {},
-    hover: (Card, Boolean) -> Unit = { _, _ -> }, entrance: ListEntrance,
+    hover: ((Card, Boolean) -> Unit)? = null, entrance: ListEntrance,
     more: ((String) -> Unit)? = null, appending: Boolean = false, appendError: String? = null,
-    leaving: LeavingCard? = null) {
+    leaving: LeavingCard? = null, progressCards: Boolean = false) {
     if (row.state == RowState.EMPTY || row.state == RowState.FAILED) return
     val list = rememberPageListState()
     val scope = rememberCoroutineScope()
-    val portrait = row.id != "continue"
+    val portrait = row.id != CONTINUE_ROW
+    val progressCard = !portrait && progressCards
+    val radius = when {
+        television -> 12.dp * scale
+        progressCard && compact -> 12.dp
+        progressCard -> 14.dp
+        else -> 8.dp
+    }
+    val textScale = when {
+        television -> scale * 22f / 14f
+        progressCard -> if (compact) 1f else 16f / 14f
+        browser -> 12f / 14f
+        else -> 1f
+    }
     val select = if (row.id == CONTINUE_ROW) play else null
     val showFocusOutline = television || !compact && !browser
-    val width = if (television) ((if (portrait) 240 else 384) * scale).toInt() else homeCardWidth(portrait, compact, tablet, browser)
-    val cards = row.cards.distinctBy(::cardLookupKey)
-        .distinctBy { it.title.trim().lowercase() to it.metadata?.year }
+    val width = if (television) ((if (portrait) 240 else 384) * scale).toInt() else homeCardWidth(portrait, compact, tablet, browser, progressCard)
+    val (cards, keys) = remember(row.cards) { homeShelfCards(row.cards, distinctTitles = true) }
     val endCard = seeAllFor(row)
     val trailing = if (appendError == null && more != null && (row.next_cursor != null || appending)) HOME_ROW_TRAILING else 0
     val shownEnd = endCard.takeIf { trailing == 0 }
     // onFocusChanged reports a card's focus only through a focus target in the row's chain: the focusGroup below.
     var rowFocused by remember { mutableStateOf(false) }
-    FollowNewFirstCard(list, cards, rowFocused)
-    if (leaving != null) ShowReturnedCard(list, cards, leaving)
+    FollowNewFirstCard(list, keys, rowFocused)
+    if (leaving != null) ShowReturnedCard(list, keys, leaving)
     val loadPage = rememberUpdatedState(more)
     LaunchedEffect(row.id, row.next_cursor, appending, appendError, cards.size) {
         val request = loadPage.value ?: return@LaunchedEffect
@@ -73,7 +84,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
         request(row.id)
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (television) 16.dp * scale else 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance.animate), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance), verticalAlignment = Alignment.CenterVertically) {
             Text(row.title, Modifier.weight(1f), fontSize = (if (television) 30 * scale else if (tablet) 20f else 18f).sp, lineHeight = (if (television) 36 * scale else if (tablet) 26f else 24f).sp, letterSpacing = (if (television) -0.3f * scale else if (tablet) -0.2f else -0.18f).sp, fontWeight = FontWeight.SemiBold)
             if (endCard != null && !television) {
                 var seeAllFocused by remember { mutableStateOf(false) }
@@ -94,21 +105,21 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
             RowState.EMPTY, RowState.FAILED -> Unit
             RowState.READY -> LazyRow(Modifier.onFocusChanged { rowFocused = it.hasFocus }.focusGroup(), state = list,
                 contentPadding = PaddingValues(horizontal = gutter),
-                horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else homeCardGap(tablet))) {
-                itemsIndexed(cards, key = { _, card -> cardLookupKey(card) }) { index, card ->
+                horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else homeCardGap(tablet, compact, progressCard))) {
+                itemsIndexed(cards, key = { index, _ -> keys[index] }) { index, card ->
                     // Every platform scrolls a focused card into view: on web the browser focus can land outside the shelf viewport.
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
                     Box(Modifier.bringIntoViewRequester(bringIntoView)
                         .then(leaving?.place(card) ?: Modifier)
-                        .listItemEntrance(index, entrance.animate)) {
+                        .listItemEntrance(index, entrance)) {
                         MediaCard(card, width, portrait = portrait,
                             onFocus = {
                                 if (!television) scope.launch { bringIntoView.bringIntoView() }
                                 focus(card)
                             },
-                            onHover = { if (row.id == CONTINUE_ROW) hover(card, it) },
-                            open = open, select = select, labelScale = if (television) scale * 22f / 14f else if (browser) 12f / 14f else 1f,
-                            cornerRadius = if (television) 12.dp * scale else 8.dp,
+                            onHover = if (row.id == CONTINUE_ROW && hover != null) ({ hover(card, it) }) else null,
+                            open = open, select = select, labelScale = textScale,
+                            progressCard = progressCard, cornerRadius = radius,
                             focusWidth = if (television) 4.dp * scale else 3.dp,
                             showFocusOutline = showFocusOutline,
                             watchedBadgeSize = if (television) 34.dp * scale else null)
@@ -122,15 +133,14 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
                 if (shownEnd != null) item(key = seeAllKey(row.id)) {
                     val bringIntoView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
                     SeeAllCard(shownEnd, width, { openSeeAll(shownEnd) }, portrait = portrait,
-                        labelScale = if (television) scale * 22f / 14f else if (browser) 12f / 14f else 1f,
-                        cornerRadius = if (television) 12.dp * scale else 8.dp, focusWidth = if (television) 4.dp * scale else 3.dp,
+                        labelScale = textScale, cornerRadius = radius, focusWidth = if (television) 4.dp * scale else 3.dp,
                         showFocusOutline = showFocusOutline,
                         modifier = Modifier.bringIntoViewRequester(bringIntoView).onFocusChanged {
                             if (it.isFocused && !television) scope.launch { bringIntoView.bringIntoView() }
                         })
                 }
             }
-            RowState.PENDING -> LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else homeCardGap(tablet))) {
+            RowState.PENDING -> LazyRow(contentPadding = PaddingValues(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp * scale else homeCardGap(tablet, compact, progressCard))) {
                 items(4) { Box(Modifier.width(width.dp).aspectRatio(if (portrait) 2f / 3 else 16f / 9)
                     .clip(RoundedCornerShape(9.dp)).background(Palette.surface)) }
             }

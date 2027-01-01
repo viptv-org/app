@@ -1,4 +1,5 @@
 import re
+import shlex
 import unittest
 from pathlib import Path
 
@@ -14,7 +15,7 @@ class PlatformBuildsQueueTest(unittest.TestCase):
 
     def test_runs_of_main_never_share_a_workflow_group(self):
         _, group, cancel = CONCURRENCY.search(self.head).groups()
-        self.assertEqual("kmp-platforms-${{ (inputs.android_only || github.ref == 'refs/heads/main') && github.run_id || github.ref }}", group)
+        self.assertEqual("kmp-platforms-${{ (inputs.android_only || (inputs.desktop && inputs.desktop != 'none') || github.ref == 'refs/heads/main') && github.run_id || github.ref }}", group)
         self.assertEqual("${{ github.ref != 'refs/heads/main' && !inputs.android_only }}", cancel)
 
     def test_each_platform_has_its_own_queue_and_finishes_what_it_started(self):
@@ -27,11 +28,18 @@ class PlatformBuildsQueueTest(unittest.TestCase):
         self.assertTrue(group.startswith('android-release-') and group.endswith('github.ref }}'), group)
         self.assertEqual('false', cancel)
 
+    def test_release_limits_both_split_and_file_compression_concurrency(self):
+        workflow = WORKFLOW.with_name('android-release.yml').read_text().replace('\\\n', ' ')
+        command, = (shlex.split(line) for line in workflow.splitlines() if ':androidApp:assembleRelease' in line)
+        self.assertIn('--max-workers=1', command)
+        jvm, = (arg.removeprefix('-Dorg.gradle.jvmargs=') for arg in command if arg.startswith('-Dorg.gradle.jvmargs='))
+        self.assertIn('-XX:ActiveProcessorCount=2', shlex.split(jvm))
+
     def test_the_names_the_installer_publisher_reads(self):
         desktop = self.jobs['desktop']
         self.assertNotRegex(desktop, r'(?m)^    name:')
-        self.assertIn('        os: [ubuntu-latest, windows-latest, macos-15]\n', desktop)
-        self.assertIn('          name: desktop-${{ matrix.os }}\n          path: composeApp/build/compose/binaries/main/*/*\n', desktop)
+        self.assertIn('        os: [ubuntu-latest, windows-latest]\n', desktop)
+        self.assertIn('          name: desktop-${{ matrix.os }}\n          path: composeApp/build/desktop-release/\n', desktop)
         self.assertLess(desktop.index('tools/check_packaged_version.py'), desktop.index('name: desktop-${{ matrix.os }}'))
 
 

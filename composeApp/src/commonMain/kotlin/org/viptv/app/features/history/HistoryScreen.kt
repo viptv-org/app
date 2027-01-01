@@ -146,7 +146,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
                         val key = cardLookupKey(line.display.entry.card)
                         HistoryRow(line.display, phone, open = { restore.mark(key, index); open(it) },
                             correct = { correct(line.display, it) }, available = !localMode,
-                            modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance.animate))
+                            modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance))
                     }
                 }
             }

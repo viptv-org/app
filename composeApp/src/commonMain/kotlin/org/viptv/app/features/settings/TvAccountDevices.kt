@@ -99,7 +99,7 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
         if (permissions?.signOutOthers == true) {
             Spacer(Modifier.height(8.dp * scale))
             val others = remember { FocusRequester() }
-            TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale), scale, ring = false, left = sidebar, requester = others,
+            TvAction(Modifier.fillMaxWidth().heightIn(min = 80.dp * scale), scale, left = sidebar, requester = others,
                 background = TvRowFill, cornerRadius = 14.dp * scale, enabled = !busy, keepFocus = true,
                 contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start,
                 activate = { dialog = DeviceDialog.SignOutOthers }) {
@@ -110,7 +110,7 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
         if (error != null) Text(error, Modifier.padding(top = 4.dp * scale), color = Palette.danger,
             fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
         if (retryable && (error != null || snapshot == null && !busy) || standIn.waiting) {
-            TvAction(standIn.watch().fillMaxWidth().heightIn(min = 96.dp * scale), scale, ring = false, left = sidebar,
+            TvAction(standIn.watch().fillMaxWidth().heightIn(min = 96.dp * scale), scale, left = sidebar,
                 requester = if (rows.isEmpty()) first else null, activate = { if (!busy) load() }) { tint ->
                 Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
@@ -159,7 +159,7 @@ private fun TvDeviceSkeleton(scale: Float) {
 private fun TvAccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean, scale: Float, requester: FocusRequester,
     left: FocusRequester, enabled: Boolean, open: () -> Unit) {
     var rowFocused by remember { mutableStateOf(false) }
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 120.dp * scale), scale, ring = false, left = left, requester = requester,
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 120.dp * scale), scale, left = left, requester = requester,
         background = TvRowFill, cornerRadius = 14.dp * scale, keepFocus = true, enabled = true, onFocusedChanged = { rowFocused = it },
         contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start,
         activate = { if (enabled) open() }) { ink ->

@@ -1,10 +1,9 @@
 [Desktop Entry]
-Name=APPLICATION_NAME
-Comment=APPLICATION_DESCRIPTION
-Exec=APPLICATION_LAUNCHER
+Name=VIPTV
+Comment=VIPTV desktop media player
+Exec=/opt/viptv-experiment/bin/VIPTV
 Icon=org.viptv.app
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;Player;
 StartupWMClass=org.viptv.app
-DESKTOP_MIMES

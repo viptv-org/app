@@ -102,11 +102,15 @@ internal fun ApplicationController.startBestMatch(ranked: RankedSources, target:
 }
 
 internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, input: PlaybackInput?, dolbyVision: Boolean = false,
-    operation: String? = null, status: Int? = null, detail: String? = null) {
+    operation: String? = null, status: Int? = null, detail: String? = null, nativeRetry: NativeTorrentRetry? = null) {
     if (input != null && declaredFailure?.input === input) return
-    if (recoverLive(origin, input, operation, status)) return
-    if (!declarePlaybackFailure(origin, input, operation, status, detail)) return
+    if (input?.live == true && mutable.value.playback === input && !firstFrameSeen)
+        input.tvPlaybackAttempt?.startupFailed()
+    val native = nativeRetry ?: input?.let(::nativeTorrentRetry)
+    if (native == null && recoverLive(origin, input, operation, status)) return
+    if (!declarePlaybackFailure(origin, input, operation, status, detail, nativeRetry = native)) return
     if (!firstFrameSeen && input != null && rollbackEpisodeSwitch(input)) return
+    if (native != null && input != null) clearBestMatchSession()
     if (origin == PlaybackFailureOrigin.DeviceStall) {
         updateState { it.copy(playbackFailure = origin.failure, paused = true) }
         return
@@ -120,12 +124,13 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val failedId = playing ?: mutable.value.playingSource?.id
     val started = (firstFrameSeen || input?.viewing?.shown == true) && origin != PlaybackFailureOrigin.StandIn
     val desktopLocal = desktopLocalPlayback(mutable.value.playingSource)
+    val deviceOnly = desktopLocal || native != null
     if (session == null || playing == null || started || session.exhausted) {
         updateState { state ->
             val failed = if (failedId != null) (state.failedOpens + failedId).distinct() else state.failedOpens
             state.copy(playbackFailure = cause, failedOpens = failed, paused = state.paused || !desktopLocal && input != null,
-                openingSource = state.openingSource.takeUnless { desktopLocal },
-                pendingAction = state.pendingAction.takeUnless { desktopLocal })
+                openingSource = state.openingSource.takeUnless { deviceOnly },
+                pendingAction = state.pendingAction.takeUnless { deviceOnly })
         }
         return
     }
@@ -181,7 +186,7 @@ internal fun ApplicationController.armStartDeadline(input: org.viptv.app.player.
     if ((mutable.value.bestMatch == null && !liveDirect) || input.viewing.shown || source.delivery == "torrent") return
     startDeadlineJob = scope.launch {
         delay(if (liveDirect) liveDirectStartMillis else startDeadlineMillis)
-        if (mutable.value.playback === input && !firstFrameSeen && (liveDirect || !startHeldByDevice())) startFailed(PlaybackFailureOrigin.StartTimeout, input)
+        if (mutable.value.playback === input && !firstFrameSeen && (liveDirect && playbackPlatform == ClientPlatform.Web || !startHeldByDevice())) startFailed(PlaybackFailureOrigin.StartTimeout, input)
     }
 }
 

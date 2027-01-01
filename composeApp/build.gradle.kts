@@ -1,6 +1,5 @@
 import viptv.CheckLicencesTask
 import viptv.GenerateLicencesTask
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     kotlin("multiplatform")
@@ -312,13 +311,6 @@ val buildDesktopTorrent by tasks.registering(Exec::class) {
     onlyIf { !nativePrebuilt.isPresent }
 }
 tasks.matching { it.name == "desktopProcessResources" }.configureEach { dependsOn(buildDesktopTorrent) }
-// Same Java version can have different native dependencies across JDK vendors.
-// Compose's default runtime cache metadata does not distinguish those builds.
-tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
-    inputs.property("viptvPackagingJdkHome", javaHome)
-    inputs.file(javaHome.map { file("$it/release") }).withPathSensitivity(PathSensitivity.NONE)
-}
-
 val desktopUpdateFeeds = listOf("viptv.updateFeed" to "viptv.update.feed", "viptv.updateFallback" to "viptv.update.fallback")
     .mapNotNull { (property, argument) ->
         val address = providers.gradleProperty(property).orNull.orEmpty()
@@ -328,27 +320,6 @@ val desktopUpdateFeeds = listOf("viptv.updateFeed" to "viptv.update.feed", "vipt
     }
 
 val desktopHostOs = System.getProperty("os.name").orEmpty().lowercase()
-if (desktopHostOs.startsWith("linux")) {
-    tasks.matching { it.name == "createDistributable" }.configureEach {
-        val images = layout.buildDirectory.dir("compose/binaries/main/app")
-        val legacyLauncherScript = rootProject.file("packaging/linux/legacy-launcher.sh")
-        val legacyIcon = rootProject.file("composeApp/src/desktopMain/resources/viptv-app-icon-256.png")
-        doLast {
-            val image = images.get().asFile.resolve("VIPTV")
-            val legacyLauncher = File(image, "bin/VIPTV-Experiment")
-            legacyLauncherScript.copyTo(legacyLauncher, overwrite = true)
-            legacyLauncher.setExecutable(true, false)
-            legacyIcon.copyTo(File(image, "lib/VIPTV-Experiment.png"), overwrite = true)
-            // jpackage's Linux launcher reads its launch data with one pipe read and crashes when more than 4096 bytes arrive in pieces.
-            images.get().asFile.walk().filter { it.extension == "cfg" && it.parentFile.name == "app" }.forEach { config ->
-                val lines = config.readLines()
-                val main = lines.first { it.startsWith("app.classpath=") }
-                config.writeText(lines.filter { it == main || !it.startsWith("app.classpath=") }
-                    .joinToString("\n", postfix = "\n") { if (it == main) "$it\napp.classpath=\$APPDIR/*" else it })
-            }
-        }
-    }
-}
 compose.resources {
     publicResClass = true; packageOfResClass = "org.viptv.app.resources"
     customDirectory("androidMain", layout.buildDirectory.dir("licences/android/resources"))
@@ -356,83 +327,43 @@ compose.resources {
     customDirectory("iosMain", layout.buildDirectory.dir("licences/ios/resources"))
     customDirectory("wasmJsMain", layout.buildDirectory.dir("licences/web/resources"))
 }
+val desktopOptions = listOf(
+    "-Dviptv.version.code=$desktopVersionCode",
+    "-Dviptv.version.name=$desktopVersionName",
+) + desktopUpdateFeeds
+
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
-        val desktopJvmArgs = mutableListOf(
-            "-Dviptv.version.code=$desktopVersionCode",
-            "-Dviptv.version.name=$desktopVersionName",
-        )
-        if (desktopHostOs.startsWith("linux")) desktopJvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
-        jvmArgs += desktopJvmArgs
-        jvmArgs += desktopUpdateFeeds
+        jvmArgs += desktopOptions
+        if (desktopHostOs.startsWith("linux")) jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
         if (hostIsMacOs) jvmArgs += listOf("-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua", "-Dapple.awt.application.name=VIPTV")
-        nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "VIPTV"
-            packageVersion = "0.1.${desktopCommitCount ?: 0}"
-            macOS {
-                packageName = "VIPTV"
-                packageVersion = "1.0.${desktopCommitCount ?: 0}"
-                bundleID = "org.viptv.app"
-                appCategory = "public.app-category.entertainment"
-                dockName = "VIPTV"
-                minimumSystemVersion = rootProject.file("tools/macos-deployment-target.txt").readText().trim()
-                iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.icns"))
-                infoPlist {
-                    extraKeysRawXml = """
-                        <key>CFBundleDisplayName</key>
-                        <string>VIPTV</string>
-                        <key>NSLocalNetworkUsageDescription</key>
-                        <string>VIPTV searches your local network only to find your TV.</string>
-                        <key>NSRequiresAquaSystemAppearance</key>
-                        <false/>
-                    """.trimIndent()
-                }
-            }
-            windows {
-                iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.ico"))
-                menu = false
-                shortcut = false
-                perUserInstall = true
-                upgradeUuid = "a5a940a6-54e6-45e7-b1b0-ee0842d07620"
-            }
-            linux {
-                packageName = "viptv-experiment"
-                iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon-256.png"))
-                appCategory = "video"
-                menuGroup = "AudioVideo;Video;Player"
-                shortcut = true
-            }
-        }
     }
 }
-tasks.matching { it.name == "packageDeb" || it.name == "packageMsi" }.configureEach {
-    val target = if (name == "packageDeb") "linux" else "windows"
-    val outputName = if (name == "packageDeb") "deb" else "msi"
-    val appImage = layout.buildDirectory.dir("compose/binaries/main/app/VIPTV")
-    val outputDir = layout.buildDirectory.dir("compose/binaries/main/$outputName")
-    val packagingJdk = System.getProperty("java.home")
-    val installerScript = rootProject.file("tools/package_desktop_installer.py")
-    val portableScript = rootProject.file("tools/make_deb_portable.py")
-    if (target == "linux") inputs.file(portableScript)
+
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    enabled = false
+}
+
+val writeDesktopConfig = tasks.register("writeDesktopConfig") {
+    val desktopConfig = layout.buildDirectory.file("desktop-version/VIPTV.cfg")
+    val options = desktopOptions
+    inputs.property("options", options)
+    outputs.file(desktopConfig)
     doLast {
-        val process = ProcessBuilder(
-            "python3",
-            installerScript.absolutePath,
-            "--os", target,
-            "--app-image", appImage.get().asFile.absolutePath,
-            "--output-dir", outputDir.get().asFile.absolutePath,
-            "--java-home", packagingJdk,
-        ).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        val exit = process.waitFor()
-        if (exit != 0) throw GradleException("Desktop installer packaging failed with exit code $exit\n$output")
-        if (target == "linux") {
-            val portable = ProcessBuilder("python3", portableScript.path, outputDir.get().asFile.path).inheritIO().start()
-            check(portable.waitFor() == 0) { "Making the .deb portable failed" }
-        }
+        desktopConfig.get().asFile.apply { parentFile.mkdirs() }.writeText(
+            options.joinToString("\n", prefix = "[JavaOptions]\n", postfix = "\n") { "java-options=$it" },
+        )
     }
+}
+
+tasks.register<Sync>("prepareDesktopNativeImage") {
+    group = "distribution"
+    description = "Stages the full desktop app and GraalVM reachability metadata for Native Image."
+    into(layout.buildDirectory.dir("native-image-input"))
+    from(tasks.matching { it.name == "packageUberJarForCurrentOS" }) { rename { "viptv.jar" } }
+    from(writeDesktopConfig)
+    from("graalvm") { into("META-INF/native-image/org.viptv") }
 }
 
 val iosSimulatorXcframework by tasks.registering(Exec::class) {

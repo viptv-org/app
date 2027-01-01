@@ -1,17 +1,26 @@
 package org.viptv.app.connection
 
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.Json
 import org.viptv.engine.wire.*
 
-private fun MediaIdentity.ordered() = copy(ids = ids.distinct().sortedWith(compareBy<ExternalId> { it.namespace }.thenBy { it.value }))
+private val externalIdOrder = compareBy<ExternalId> { it.namespace }.thenBy { it.value }
+
+private fun MediaIdentity.ordered(): MediaIdentity {
+    for (index in 1 until ids.size) {
+        if (externalIdOrder.compare(ids[index - 1], ids[index]) >= 0)
+            return copy(ids = ids.distinct().sortedWith(externalIdOrder))
+    }
+    return this
+}
 
 internal fun mediaLookupKey(identity: MediaIdentity, origin: MetadataOrigin?, provider: String? = null,
-    parent: MediaIdentity? = null): String = buildJsonArray {
-    add(Json.encodeToJsonElement(identity.ordered()))
-    add(origin?.let { Json.encodeToJsonElement(it) } ?: JsonNull)
-    add(provider?.let { JsonPrimitive(it) } ?: JsonNull)
-    add(parent?.let { Json.encodeToJsonElement(it.ordered()) } ?: JsonNull)
-}.toString()
+    parent: MediaIdentity? = null): String {
+    val identityJson = Json.encodeToString(identity.ordered())
+    val originJson = origin?.let { Json.encodeToString(it) }
+    val providerJson = provider?.let { Json.encodeToString(it) }
+    val parentJson = parent?.let { Json.encodeToString(it.ordered()) }
+    return "[$identityJson,$originJson,$providerJson,$parentJson]"
+}
 
 internal fun cardLookupKey(card: Card): String = mediaLookupKey(card.identity, card.metadata_origin, card.provider_id, card.parent_identity)
 internal fun libraryStatisticsKey(statistics: LibraryStatistics): String = mediaLookupKey(statistics.identity, statistics.metadata_origin)
