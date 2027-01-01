@@ -156,7 +156,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     LaunchedEffect(state.controlError) { state.controlError?.let { frameDelay(playbackControlErrorVisibleMillis); state.controlError = null } }
     val fileLength = state.duration
     val skips = remember(extras.skips, fileLength) { extras.skips.within(fileLength) }
-    val activeSkip = skips.firstOrNull { state.position in it.startMillis until it.endMillis }
+    val activeSkip = skips.skipRuns().firstOrNull { state.position in it }
     val skipActive = (activeSkip != null || state.autoSkip.notice != null) && !state.visible
     val audioPrompt = audioNotice?.takeIf { !stopped }
     val audioPromptActive = audioPrompt != null && nextSource != null

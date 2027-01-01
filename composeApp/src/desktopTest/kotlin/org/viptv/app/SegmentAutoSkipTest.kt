@@ -1,9 +1,11 @@
 package org.viptv.app
 
 import org.viptv.app.features.player.SegmentAutoSkip
+import org.viptv.app.features.player.SkipRun
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.features.player.endCreditsReached
+import org.viptv.app.features.player.skipRuns
 import org.viptv.app.features.player.skipsItself
 import org.viptv.app.features.player.within
 import org.viptv.app.player.PlaybackInput
@@ -15,12 +17,13 @@ class SegmentAutoSkipTest {
     private val recap = TvSkipRange(0, 60_000, TvSkipKind.Recap)
     private val credits = TvSkipRange(1_290_000, 1_380_000, TvSkipKind.Credits)
     private fun input(position: Long = 0, chosen: Boolean = false) = PlaybackInput("p", "https://media.invalid/v", positionMillis = position, startChosen = chosen)
+    private fun only(range: TvSkipRange) = SkipRun(listOf(range))
     private val all: (TvSkipRange) -> Boolean = { true }
 
     @Test fun naturalPlaybackIntoTheSegmentSkipsIt() {
         val skip = SegmentAutoSkip(); val opened = input(30_000)
         assertNull(skip.due(opened, 59_000, listOf(intro), all))
-        assertEquals(intro, skip.due(opened, 60_400, listOf(intro), all))
+        assertEquals(only(intro), skip.due(opened, 60_400, listOf(intro), all))
     }
 
     @Test fun aSeekIntoTheSegmentPlaysIt() {
@@ -43,7 +46,7 @@ class SegmentAutoSkipTest {
         skip.seeked(70_000)
         skip.seeked(40_000)
         assertNull(skip.due(opened, 40_000, listOf(intro), all))
-        assertEquals(intro, skip.due(opened, 60_100, listOf(intro), all))
+        assertEquals(only(intro), skip.due(opened, 60_100, listOf(intro), all))
     }
 
     @Test fun resumingInsideTheSegmentPlaysIt() {
@@ -56,20 +59,20 @@ class SegmentAutoSkipTest {
         assertNull(skip.due(opened, 0, listOf(openingIntro), all))
         assertNull(skip.due(opened, 70_000, listOf(intro), all))
         assertNull(skip.due(opened, 681_796, listOf(openingIntro, credits), all))
-        assertEquals(credits, skip.due(opened, 1_290_100, listOf(openingIntro, credits), all))
+        assertEquals(only(credits), skip.due(opened, 1_290_100, listOf(openingIntro, credits), all))
     }
 
     @Test fun aViewerWhoGoesBackBeforeTheIntroStillSkipsIt() {
         val skip = SegmentAutoSkip(); val opened = input(681_796)
         opened.place.sought(30_000, chosen = true); skip.seeked(30_000)
         assertNull(skip.due(opened, 30_000, listOf(intro), all))
-        assertEquals(intro, skip.due(opened, 60_100, listOf(intro), all))
+        assertEquals(only(intro), skip.due(opened, 60_100, listOf(intro), all))
     }
 
     @Test fun aFreshEpisodeSkipsAnIntroAtZeroEvenWhenTheMarkersArriveLate() {
         val skip = SegmentAutoSkip(); val opened = input()
         assertNull(skip.due(opened, 6_000, emptyList(), all))
-        assertEquals(openingIntro, skip.due(opened, 8_000, listOf(openingIntro), all))
+        assertEquals(only(openingIntro), skip.due(opened, 8_000, listOf(openingIntro), all))
     }
 
     @Test fun markersThatArriveAfterTheSegmentLeavePlaybackWhereItIs() {
@@ -88,8 +91,8 @@ class SegmentAutoSkipTest {
         val skip = SegmentAutoSkip(); val opened = input(30_000)
         val due = assertNotNull(skip.due(opened, 60_400, listOf(intro), all))
         skip.skipped(due)
-        assertEquals(intro, skip.notice)
-        skip.undo(intro); skip.seeked(intro.startMillis)
+        assertEquals(only(intro), skip.notice)
+        skip.undo(only(intro)); skip.seeked(intro.startMillis)
         assertNull(skip.notice)
         assertNull(skip.due(opened, 61_000, listOf(intro), all))
         skip.seeked(30_000)
@@ -99,16 +102,50 @@ class SegmentAutoSkipTest {
     @Test fun anUndoneSegmentStaysUndoneWhenItsEndMoves() {
         val skip = SegmentAutoSkip(); val opened = input(1_200_000)
         val due = assertNotNull(skip.due(opened, 1_290_100, listOf(credits), all))
-        skip.skipped(due); skip.undo(credits); skip.seeked(1_200_000)
+        skip.skipped(due); skip.undo(only(credits)); skip.seeked(1_200_000)
         skip.due(opened, 1_200_100, listOf(credits), all)
         assertNull(skip.due(opened, 1_290_100, listOf(credits).within(1_350_000), all))
     }
 
-    @Test fun backToBackSegmentsSkipInTurn() {
+    @Test fun aRecapAndAnIntroThatTouchSkipAsOne() {
         val skip = SegmentAutoSkip(); val opened = input()
-        val first = assertNotNull(skip.due(opened, 500, listOf(recap, intro), all))
-        assertEquals(recap, first); skip.skipped(first)
-        assertEquals(intro, skip.due(opened, 60_000, listOf(recap, intro), all))
+        val due = assertNotNull(skip.due(opened, 500, listOf(recap, intro), all))
+        assertEquals(SkipRun(listOf(recap, intro)), due)
+        assertEquals(0L to 150_000L, due.startMillis to due.endMillis)
+        skip.skipped(due)
+        assertNull(skip.due(opened, 149_000, listOf(recap, intro), all), "Landing short of the end skips nothing again")
+        assertNull(skip.due(opened, 150_000, listOf(recap, intro), all))
+    }
+
+    @Test fun onlyRangesUpToThreeSecondsApartJoin() {
+        fun after(gap: Long) = listOf(recap, TvSkipRange(60_000 + gap, 150_000, TvSkipKind.Intro)).skipRuns().size
+        assertEquals(listOf(1, 1, 1, 2), listOf(-20_000L, 0L, 3_000L, 3_001L).map(::after))
+    }
+
+    @Test fun storyAndCreditsNeverJoinASkip() {
+        val story = intro.copy(mixed = true)
+        assertEquals(listOf(only(recap), only(story)), listOf(recap, story).skipRuns())
+        val lateRecap = TvSkipRange(1_280_000, 1_290_000, TvSkipKind.Recap)
+        assertEquals(listOf(only(lateRecap), only(credits)), listOf(credits, lateRecap).skipRuns())
+    }
+
+    @Test fun anIntroReachedFromARecapTheViewerChoseSkipsAlone() {
+        val skip = SegmentAutoSkip(); val opened = input(30_000)
+        assertNull(skip.due(opened, 31_000, listOf(recap, intro), all))
+        assertEquals(only(intro), skip.due(opened, 60_100, listOf(recap, intro), all))
+    }
+
+    @Test fun markersThatArriveInTheSecondRangeSkipTheRestOfIt() {
+        val skip = SegmentAutoSkip(); val opened = input()
+        assertNull(skip.due(opened, 70_000, emptyList(), all))
+        assertEquals(only(intro), skip.due(opened, 70_000, listOf(recap, intro), all))
+    }
+
+    @Test fun undoingASkipOfBothPlaysBoth() {
+        val skip = SegmentAutoSkip(); val opened = input()
+        val due = assertNotNull(skip.due(opened, 500, listOf(recap, intro), all))
+        skip.skipped(due); skip.undo(due); skip.seeked(due.startMillis)
+        for (position in listOf(0L, 59_000L, 60_100L, 149_000L)) assertNull(skip.due(opened, position, listOf(recap, intro), all), "at $position")
     }
 
     @Test fun aDisabledKindOnlyPlays() {
