@@ -127,6 +127,16 @@ class LiveConnectionsTest : ChannelTest() {
         }
     }
 
+    @Test fun titlesInTheStreamAreNotPlayedAsMedia() {
+        TitledServer(TransportStreamFile.steady(0 until 30), every = 500).use { server ->
+            tunesTo({ server.address }) {
+                watches(stepMillis = 100) { over || position > 15_000 }
+                assertFalse(over)
+                assertEquals(List(100) { it * 128 / 1_000 }, heard.all().take(100))
+            }
+        }
+    }
+
     @Test fun aConnectionThatBrokeOffEarlyIsNoSignOfARepeatingClip() {
         tunesTo(broken(TransportStreamFile.steady(0 until 8)), live(0 until 62), live(62 until 90)) { server ->
             watches(stepMillis = 200) { over || server.connections == 3 && session.player.mediaItemCount == 1 }

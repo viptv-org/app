@@ -77,6 +77,8 @@ private class OpeningSource(private val source: DataSource, private val opened: 
         }
         return count
     }
+
+    override fun getResponseHeaders(): Map<String, List<String>> = source.responseHeaders
 }
 
 private const val OPENING_BYTES = 64 * 1024
