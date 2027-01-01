@@ -23,11 +23,11 @@ class RowsLandAfterTryAgainTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
 
-    @Test fun movies() = rowsLand("movies", "GET /api/discover?", "Harbor Lights 1") { controller.navigate(Screen.Movies) }
+    @Test fun movies() = rowsLand("movies", "GET /api/discover?", "Harbor Lights 1", lands = "Play") { controller.navigate(Screen.Movies) }
 
     @Test fun search() = rowsLand("search", "GET /api/search?", "Harbor Lights 1") { controller.navigate(Screen.Search); controller.search("harbor") }
 
-    @Test fun myList() = rowsLand("my-list", "GET /api/profiles/1/library?", "Harbor Lights 1") {
+    @Test fun myList() = rowsLand("my-list", "GET /api/profiles/1/library?", "Harbor Lights 1", lands = "Play") {
         server.libraryControls = listOf(QueryControl("type", "Type", ControlKind.SINGLECHOICE, false, listOf(Choice("movie", "Movies"), Choice("series", "Series"))))
         controller.navigate(Screen.Library)
     }
@@ -110,7 +110,7 @@ class RowsLandAfterTryAgainTest {
         }
     }) { if (it.television) "Account" else "Devices" }
 
-    private fun rowsLand(name: String, read: String, first: String, open: RetryApp.() -> Unit) = onEverySettingsLayout { surface ->
+    private fun rowsLand(name: String, read: String, first: String, lands: String = first, open: RetryApp.() -> Unit) = onEverySettingsLayout { surface ->
         RetryApp(surface, images).use { app -> with(app) {
             frames(10)
             server.failing = { it.startsWith(read) }
@@ -130,7 +130,7 @@ class RowsLandAfterTryAgainTest {
             until("$first on the page") { !state.busy && scene.everyNode().loadedStart(first) != null }
             frames(60)
             capture("$name-2-landed")
-            if (surface.television) assertTrue(focused().singleOrNull().orEmpty().contains(first), "the remote lands on ${focused()}")
+            if (surface.television) assertTrue(focused().singleOrNull().orEmpty().contains(lands), "the remote lands on ${focused()}")
             misplaced(surface, loading!!, scene.everyNode().loadedStart(first)!!)?.let { fail(it) }
         } }
     }

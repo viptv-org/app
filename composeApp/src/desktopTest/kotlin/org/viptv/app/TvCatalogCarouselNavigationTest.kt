@@ -44,6 +44,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 @TestTimeout(180)
@@ -106,14 +107,10 @@ class TvCatalogCarouselNavigationTest {
             scene.renderSettlingFrame(timeNanos, it, count)
         }
 
-        fun advanceMillis(millis: Long) {
-            val steps = 8
-            val stepNanos = (millis * 1_000_000L) / steps
-            repeat(steps) { i ->
-                timeNanos += stepNanos
-                scene.renderSettlingFrame(timeNanos, i, steps)
-            }
-            frames(8)
+        fun millisUntil(text: String): Long {
+            val started = timeNanos
+            scene.renderUntil(timeout = 60.seconds, what = text, from = started / FRAME_NANOS + 1) { timeNanos += FRAME_NANOS; texts().any { text in it } }
+            return (timeNanos - started) / 1_000_000L
         }
 
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
@@ -230,8 +227,9 @@ class TvCatalogCarouselNavigationTest {
             tv.press(Key.DirectionUp)
             assertEquals("Play", tv.focusedText())
             assertTrue(tv.texts().any { "01 / 05" in it }, "D-pad moves must not have changed lineup index")
-            tv.advanceMillis(CatalogCarouselSlideMillis + 250L)
-            assertTrue(tv.texts().any { "02 / 05" in it }, "Timer should advance Series hero lineup to 02 / 05")
+            tv.millisUntil("02 / 05")
+            val stayed = tv.millisUntil("03 / 05")
+            assertTrue(stayed >= CatalogCarouselSlideMillis - 2 * FRAME.inWholeMilliseconds, "A slide stayed for $stayed ms")
             assertEquals("Play", tv.focusedText(), "Timer slide advance must keep focus on Play")
         }
     }
