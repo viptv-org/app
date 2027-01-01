@@ -31,18 +31,29 @@ internal class AndroidMediaSession(context: Context, player: Player,
     val session: MediaSession = MediaSession.Builder(context, seekPlayer)
         .setId(java.util.UUID.randomUUID().toString())
         .setBitmapLoader(bitmapLoader)
+        .setCallback(WithoutNext)
         .apply { launchIntent(context)?.let(::setSessionActivity) }
         .build()
 
     fun metadata(value: MediaMetadata) {
         if (value == appliedMetadata) return
         val player = session.player
-        val item = player.currentMediaItem ?: return
+        if (player.currentMediaItem == null) return
         appliedMetadata = value
-        player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(value).build())
+        for (index in player.currentMediaItemIndex until player.mediaItemCount)
+            player.replaceMediaItem(index, player.getMediaItemAt(index).buildUpon().setMediaMetadata(value).build())
     }
 
     fun close() { session.release(); bitmapLoader.close() }
+}
+
+// The next item is the same channel's next connection, which is nothing to skip to.
+private object WithoutNext : MediaSession.Callback {
+    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+        val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+        return accepted.setAvailablePlayerCommands(accepted.build().availablePlayerCommands.buildUpon()
+            .removeAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM).build()).build()
+    }
 }
 
 private fun launchIntent(context: Context): PendingIntent? =

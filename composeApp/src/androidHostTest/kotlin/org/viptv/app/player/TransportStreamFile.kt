@@ -15,17 +15,30 @@ internal object TransportStreamFile {
             val rest = sound.drop(BODY - CLOCK).chunked(BODY).map { packet(SOUND, counter++, start = false, it.toByteArray()) }
             (listOf(first) + rest + List(FILLERS) { filler }).joined()
         }
-        return (listOf(packet(0, 0, start = true, section(0x00, number(1, 2) + number(0xE000 or PROGRAM, 2))),
-            packet(PROGRAM, 0, start = true, section(0x02, number(0xE000 or SOUND, 2) + number(0xF000, 2) +
-                stream(0x0F, SOUND) + (picture?.let { stream(it, PICTURE) } ?: ByteArray(0))))) + media).joined()
+        return (tables(picture) + media).joined()
     }
+
+    // Sound without gaps, which says in its first two bytes which second it belongs to.
+    fun steady(seconds: IntRange): ByteArray {
+        var counter = 0
+        val frames = (seconds.first * 1_000 + FRAME_MILLIS - 1) / FRAME_MILLIS until ((seconds.last + 1) * 1_000 + FRAME_MILLIS - 1) / FRAME_MILLIS
+        return (tables() + frames.map { frame ->
+            val ticks = FIRST_SECOND * 90_000L + frame * FRAME_MILLIS * 90L
+            val sound = sound(ticks, number(frame * FRAME_MILLIS / 1_000, 2) + ByteArray(FRAME_BYTES - 2))
+            val first = packet(SOUND, counter++, start = true, sound.copyOf(BODY - CLOCK), clock = clock(ticks))
+            (listOf(first) + sound.drop(BODY - CLOCK).chunked(BODY).map { packet(SOUND, counter++, start = false, it.toByteArray()) }).joined()
+        }).joined()
+    }
+
+    private fun tables(picture: Int? = null) = listOf(packet(0, 0, start = true, section(0x00, number(1, 2) + number(0xE000 or PROGRAM, 2))),
+        packet(PROGRAM, 0, start = true, section(0x02, number(0xE000 or SOUND, 2) + number(0xF000, 2) +
+            stream(0x0F, SOUND) + (picture?.let { stream(it, PICTURE) } ?: ByteArray(0)))))
 
     private fun stream(type: Int, id: Int) = number(type, 1) + number(0xE000 or id, 2) + number(0xF000, 2)
 
-    private fun sound(at: Long): ByteArray {
-        val length = 7 + Mp4File.SAMPLE
-        val frame = hex("FFF16C") + number(0x40 or (length shr 11), 1) + number(length shr 3, 1) + number((length and 7 shl 5) or 0x1F, 1) + hex("FC") +
-            ByteArray(Mp4File.SAMPLE)
+    private fun sound(at: Long, content: ByteArray = ByteArray(Mp4File.SAMPLE)): ByteArray {
+        val length = 7 + content.size
+        val frame = hex("FFF16C") + number(0x40 or (length shr 11), 1) + number(length shr 3, 1) + number((length and 7 shl 5) or 0x1F, 1) + hex("FC") + content
         val time = number((0x21 or (at shr 29 and 0x0E).toInt()), 1) + number((at shr 14 and 0xFFFE).toInt() or 1, 2) + number((at shl 1 and 0xFFFE).toInt() or 1, 2)
         return hex("000001C0") + number(8 + frame.size, 2) + hex("808005") + time + frame
     }
@@ -63,4 +76,6 @@ internal object TransportStreamFile {
     private const val CLOCK = 8
     private const val FILLERS = 200
     private const val FIRST_SECOND = 10
+    private const val FRAME_MILLIS = 128
+    private const val FRAME_BYTES = 2_048
 }

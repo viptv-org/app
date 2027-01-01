@@ -23,11 +23,11 @@ internal class LiveStream(val sourceId: String, val recording: Boolean) {
     var playedOn = false
         private set
 
-    fun overAt(positionMillis: Long, playedMillis: Long): Boolean {
-        val samePlace = endMillis?.let { abs(positionMillis - it) <= SAME_END_MILLIS } == true
+    fun overAt(positionMillis: Long, playedMillis: Long, repeats: Boolean?): Boolean {
+        val again = repeats ?: (endMillis?.let { abs(positionMillis - it) <= SAME_END_MILLIS } == true)
         endMillis = positionMillis
-        playedOn = playedMillis >= LIVE_PLAYED_ON_MILLIS && !samePlace
-        return positionMillis >= LIVE_STEADY_MILLIS && (recording || samePlace)
+        playedOn = playedMillis >= LIVE_PLAYED_ON_MILLIS && !again
+        return positionMillis >= LIVE_STEADY_MILLIS && (recording || again)
     }
 }
 
@@ -61,7 +61,7 @@ internal fun ApplicationController.liveEnded(fact: PlayerFact): Boolean {
     }
     if (!fact.ended) return false
     if (liveRecoveryJob?.isActive == true || declaredFailure?.input === input) return true
-    if (liveStream?.takeIf { it.sourceId == source }?.overAt(lastProgress?.positionMillis ?: 0, liveSteady?.takeIf { it.input === input }?.played ?: 0) == true) finishRecording(input)
+    if (liveStream?.takeIf { it.sourceId == source }?.overAt(lastProgress?.positionMillis ?: 0, liveSteady?.takeIf { it.input === input }?.played ?: 0, input.repeats) == true) finishRecording(input)
     else loseChannel(input, SOURCE_CUT)
     return true
 }

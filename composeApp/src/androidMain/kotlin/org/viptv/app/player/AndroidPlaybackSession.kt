@@ -10,6 +10,7 @@ import android.view.SurfaceView
 import androidx.media3.common.*
 import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -60,13 +61,16 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val pictures = ListedPictures()
     private val answers = LooperAnswers()
     private val avi = AviPlaces(startUs = audioClockStart(input.positionMillis) * 1_000)
-    // A torrent read can wait for peers well past Media3's 8 s default.
-    private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }, loaded),
+    private val plainLive = input.live && Util.inferContentTypeForUriAndMimeType(android.net.Uri.parse(input.uri), input.mimeType) == C.CONTENT_TYPE_OTHER
+    // Media3 gives up after 8 s, but a torrent read can wait for peers and a live server can be quiet for 20 s between bursts.
+    private val quietMillis = if (input.localTorrent) LOCAL_TORRENT_READ_TIMEOUT_MS else LIVE_READ_TIMEOUT_MS.takeIf { plainLive }
+    private val streamSeeking = StreamSeeking(media3DataSourceFactory(context, input.headers, quietMillis, loaded),
         startUs = audioClockStart(input.positionMillis) * 1_000, readsTheEnd = !input.localTorrent, avi, ::note)
     private val local = input.uri.startsWith("file:")
     private val extractors = if (local) localFileExtractors(::note, { file = it }, avi, ::mediaExtractors)
         else streamSeeking.extractors(mediaExtractors(matroskaFlags = 0))
-    private val sources = if (local) DataSource.Factory { PartialFileSource(streamSeeking.sources.createDataSource()) } else streamSeeking.sources
+    private val liveConnections = if (plainLive) LiveConnections(streamSeeking.sources, ::note) else null
+    private val sources = if (local) DataSource.Factory { PartialFileSource(streamSeeking.sources.createDataSource()) } else liveConnections?.sources ?: streamSeeking.sources
     private val sourceFactory = DefaultMediaSourceFactory(sources, extractors)
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
@@ -261,9 +265,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         progress()
         emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, atNanos = atMillis * 1_000_000L, exact = false, statesEnd = statesItsEnd()))
     }
-    private fun statesItsEnd(): Boolean = player.currentTimeline.takeIf { !it.isEmpty }
-        ?.getWindow(player.currentMediaItemIndex, Timeline.Window())
-        ?.let { !it.isPlaceholder && !it.isDynamic && !it.isLive } == true
+    private fun statesItsEnd() = player.statesItsEnd(player.currentMediaItemIndex, window)
     private fun stall() {
         if (player.playbackState == Player.STATE_READY) { seeking = false; liveEdgeRecoveries = 0 }
         if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) jump = null
@@ -274,6 +276,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         stall()
         if (closed || player.playerError != null || atTheCut()) return
         if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) progress()
+        liveConnections?.let { input.repeats = it.repeats }
         emit(PlayerFact.Status(when {
             ended() -> "Ended"
             player.playbackState == Player.STATE_BUFFERING -> "Buffering"
@@ -286,9 +289,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (player.playWhenReady && player.playbackState == Player.STATE_READY && ended()) player.pause()
         sampleSlate()
         stall()
+        liveConnections?.follow(player) { sourceFactory.createMediaSource(requireNotNull(player.currentMediaItem)) }
         noteMovement()
         emit(place())
-        input.stats.bufferedAhead(player.bufferedPosition - player.currentPosition)
+        input.stats.bufferedAhead(player.totalBufferedDuration)
         input.stats.sourceBitrate(player.videoFormat?.bitrate?.takeIf { it != Format.NO_VALUE }?.toLong())
         if (player.playbackState == Player.STATE_BUFFERING) emit(working())
         // Media3 reports one buffered end: the media it holds from the playhead forward.
@@ -641,6 +645,7 @@ internal fun media3FailureDetail(error: PlaybackException): PlaybackErrorDetail 
 }
 
 private const val LOCAL_TORRENT_READ_TIMEOUT_MS = 60_000
+private const val LIVE_READ_TIMEOUT_MS = 25_000
 private const val LIVE_EDGE_RECOVERY_LIMIT = 3
 private const val LIVE_TARGET_OFFSET_MS = 20_000L
 private const val MEDIA3_START_BUFFER_MS = 2_500f
