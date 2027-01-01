@@ -27,9 +27,9 @@ import org.viptv.app.components.tvBackdropBlur
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun BoxScope.TvSkipPrompt(skip: TvSkipRange, position: Long, scale: Float, activate: () -> Unit) {
+internal fun BoxScope.TvSkipPrompt(skip: SkipRun, position: Long, scale: Float, activate: () -> Unit) {
     val initial = remember { FocusRequester() }
-    val arrival = remember(skip.kind, skip.startMillis) { Animatable(0f) }
+    val arrival = remember(skip.parts.first().kind, skip.startMillis) { Animatable(0f) }
     val remaining = ((skip.endMillis - position).toDouble() / (skip.endMillis - skip.startMillis).coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
     val rail by animateFloatAsState(remaining, motionSpec(tween(200, easing = LinearEasing)), label = "intro remaining")
     val arrivalSpec = motionSpec<Float>(tween(300, easing = CubicBezierEasing(.2f, 0f, 0f, 1f)))
@@ -40,7 +40,7 @@ internal fun BoxScope.TvSkipPrompt(skip: TvSkipRange, position: Long, scale: Flo
         TvAction(Modifier.widthIn(min = 280.dp * scale).heightIn(min = 72.dp * scale), scale, primary = true, requester = initial, activate = activate,
             contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) {
             Icon(Lucide.SkipForward, null, Modifier.size(26.dp * scale), it); Spacer(Modifier.width(12.dp * scale))
-            Text(skip.label, color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
+            Text(skip.left(position).label, color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(12.dp * scale)).drawBehind {
             drawRect(Color(0xFF111113).copy(alpha = .35f), topLeft = Offset(0f, size.height - 4.dp.toPx() * scale),
@@ -50,7 +50,7 @@ internal fun BoxScope.TvSkipPrompt(skip: TvSkipRange, position: Long, scale: Flo
 }
 
 @Composable
-internal fun BoxScope.TvSkippedNotice(skip: TvSkipRange, scale: Float, undo: () -> Unit) {
+internal fun BoxScope.TvSkippedNotice(skip: SkipRun, scale: Float, undo: () -> Unit) {
     val initial = remember { FocusRequester() }
     LaunchedEffect(skip) { initial.requestFocus() }
     Box(Modifier.align(Alignment.BottomEnd).padding(end = 96.dp * scale, bottom = 112.dp * scale)) {

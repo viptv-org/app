@@ -170,8 +170,8 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         reveal()
         send(PlayerCommand.Seek(seekLanding(position + deltaMillis, position, rendering.seekLimit(duration))), preview)
     }
-    fun skip(range: TvSkipRange, preview: ((PlayerCommand) -> Unit)? = null) {
-        if (seekTarget == null) send(PlayerCommand.Seek(seekLanding(range.endMillis, position, rendering.seekLimit(duration))), preview, chosen = false)
+    fun skip(run: SkipRun, preview: ((PlayerCommand) -> Unit)? = null) {
+        if (seekTarget == null) send(PlayerCommand.Seek(seekLanding(run.endMillis, position, rendering.seekLimit(duration))), preview, chosen = false)
     }
     fun autoSkip(input: PlaybackInput?, segments: List<TvSkipRange>, enabled: (TvSkipRange) -> Boolean, preview: ((PlayerCommand) -> Unit)?) {
         val due = autoSkip.due(input, position, segments, enabled) ?: return
@@ -179,9 +179,9 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         send(PlayerCommand.Seek(due.endMillis, automatic = true), preview)
         autoSkip.skipped(due)
     }
-    fun undoSkip(range: TvSkipRange, preview: ((PlayerCommand) -> Unit)?) {
-        autoSkip.undo(range)
-        send(PlayerCommand.Seek(range.startMillis), preview)
+    fun undoSkip(run: SkipRun, preview: ((PlayerCommand) -> Unit)?) {
+        autoSkip.undo(run)
+        send(PlayerCommand.Seek(run.startMillis), preview)
     }
     fun back(close: () -> Unit, chromeDrawn: Boolean = true): Boolean {
         when {

@@ -46,6 +46,7 @@ import org.viptv.app.features.player.PlayerFailureAction
 import org.viptv.app.features.player.PlayerFailurePage
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.PlayerSkippedNotice
+import org.viptv.app.features.player.SkipRun
 import org.viptv.app.features.player.SyncKind
 import org.viptv.app.features.player.TvNextEpisode
 import org.viptv.app.features.player.TvPlaybackExtras
@@ -185,16 +186,18 @@ class PlayerControlBaselinesUiTest {
     }
 
     @Test fun tvSkipActionsKeepOneLineAtEveryTvTextSize() {
-        for ((fontScale, scale) in tvScales) for (kind in TvSkipKind.entries) {
-            val range = TvSkipRange(0, 10_000, kind)
-            tvScene(fontScale) { TvSkipPrompt(range, 0, 1f) {} }.use { scene ->
+        val recapAndIntro = listOf(TvSkipKind.Recap, TvSkipKind.Intro)
+        for ((fontScale, scale) in tvScales) for (kinds in TvSkipKind.entries.map(::listOf) + listOf(recapAndIntro)) {
+            val run = SkipRun(kinds.map { TvSkipRange(0, 10_000, it) })
+            val names = kinds.joinToString(" and ") { it.name.lowercase() }
+            tvScene(fontScale) { TvSkipPrompt(run, 0, 1f) {} }.use { scene ->
                 frames(scene, 40)
-                assertTvActionRow(scene, "skip ${kind.name.lowercase()} $scale", range.label)
+                assertTvActionRow(scene, "skip $names $scale", "Skip $names")
             }
-            tvScene(fontScale) { TvSkippedNotice(range, 1f) {} }.use { scene ->
+            tvScene(fontScale) { TvSkippedNotice(run, 1f) {} }.use { scene ->
                 frames(scene, 40)
-                assertTvLabel(scene, "skipped ${kind.name.lowercase()} $scale", "Skipped ${kind.name.lowercase()}")
-                assertTvActionRow(scene, "skipped ${kind.name.lowercase()} $scale", "Undo")
+                assertTvLabel(scene, "skipped $names $scale", "Skipped $names")
+                assertTvActionRow(scene, "skipped $names $scale", "Undo")
             }
         }
     }
@@ -292,7 +295,7 @@ class PlayerControlBaselinesUiTest {
         for ((fontScale, scale) in scales) {
             val scene = uiScene(844, 390, Density(1f, fontScale)) { ViptvTheme {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    PlayerSkippedNotice(TvSkipRange(0, 10_000, TvSkipKind.Intro), WindowInsets(0), 24.dp) {}
+                    PlayerSkippedNotice(SkipRun(listOf(TvSkipRange(0, 10_000, TvSkipKind.Intro))), WindowInsets(0), 24.dp) {}
                 }
             } }
             scene.use {
