@@ -230,6 +230,34 @@ class LiveRecoveryTest {
         controller.closePlayer()
     }
 
+    @Test fun connectionsOfEqualLengthGoOnWhenThePlayerSeesThatTheyDiffer() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        play(controller)
+        repeat(5) { drop ->
+            playOn(controller, 70)
+            assertNotNull(controller.state.value.playback).repeats = false
+            end(controller, 72_000)
+            assertNull(controller.state.value.playbackFailure, "drop #$drop")
+            assertEquals(2 + drop, server.opens, "drop #$drop waits for nothing")
+            present(controller)
+        }
+        controller.closePlayer()
+    }
+
+    @Test fun aRecordingWhoseNextConnectionStartsAgainEndsTheFirstTime() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        play(controller)
+        playOn(controller, 70)
+        assertNotNull(controller.state.value.playback).repeats = true
+        end(controller, 72_000)
+        assertEquals(PlaybackFailure.RecordingEnded, controller.state.value.playbackFailure)
+        later(600_000)
+        assertEquals(1, server.opens)
+        controller.closePlayer()
+    }
+
     @Test fun aPlaylistThatIsOverIsStillDown() = runTest {
         val server = Server()
         val controller = controller(server)
