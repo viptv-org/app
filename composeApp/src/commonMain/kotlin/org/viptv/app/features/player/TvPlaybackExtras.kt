@@ -34,13 +34,7 @@ internal fun ApplicationState.tvLiveFavourite(input: PlaybackInput?, toggle: (Pl
 }
 
 data class TvSkipRange(val startMillis: Long, val endMillis: Long, val kind: TvSkipKind = TvSkipKind.Intro, val mixed: Boolean = false,
-    val openEnded: Boolean = false) {
-    val label: String get() = when (kind) {
-        TvSkipKind.Intro -> "Skip intro"
-        TvSkipKind.Recap -> "Skip recap"
-        TvSkipKind.Credits -> "Skip credits"
-    }
-}
+    val openEnded: Boolean = false)
 enum class TvSkipKind { Intro, Recap, Credits }
 data class TvScrubThumbnail(val startMillis: Long, val endMillis: Long, val image: String)
 internal enum class TvPlayerScene { Controls, Buffer, Scrub, Tracks, Skip, Error }

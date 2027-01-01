@@ -225,7 +225,7 @@ internal object TvStatePages {
         },
         TvStatePage("player-slate-notice") { scale -> TvSlateNotice("Fixture", scale, {}, {}, requester(), requester()) },
         TvStatePage("player-audio-notice") { scale -> TvAudioNotice("This source has no audio.", scale, {}, requester()) },
-        TvStatePage("player-skipped") { scale -> TvSkippedNotice(skip, scale) {} },
+        TvStatePage("player-skipped") { scale -> TvSkippedNotice(SkipRun(listOf(skip)), scale) {} },
         TvStatePage("player-sync") { scale ->
             PlaybackSyncOverlay(SyncKind.Audio, remember { PlaybackOffsets(TimingOffsets(audioUs = 300_000), SubtitleSyncSession()) }, {},
                 scale = scale, tv = true)

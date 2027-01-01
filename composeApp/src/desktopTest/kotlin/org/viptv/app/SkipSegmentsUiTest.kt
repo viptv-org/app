@@ -33,7 +33,7 @@ class SkipSegmentsUiTest {
         metadata = CardMetadata(runtime_minutes = 52), provider_id = "addon:7", title = "Episode $number", badges = emptyList(),
         parent_identity = parent, metadata_origin = origin, description = "The crew regroups after the storm.")
     private val intro = TvSkipRange(30_000, 60_000, TvSkipKind.Intro)
-    private val recap = TvSkipRange(0, 30_000, TvSkipKind.Recap)
+    private val recap = TvSkipRange(0, 20_000, TvSkipKind.Recap)
     private val credits = TvSkipRange(1_290_000, 1_380_000, TvSkipKind.Credits)
     private val endCredits = TvSkipRange(1_710_000, 1_795_000, TvSkipKind.Credits)
 

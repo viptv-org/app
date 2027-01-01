@@ -238,7 +238,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val episodeTitle = phone && seriesEpisode
     val fileLength = duration
     val skips = remember(tvExtras.skips, fileLength) { tvExtras.skips.within(fileLength) }
-    val activeSkip = if (chrome.showsTimeline) skips.firstOrNull { position in it.startMillis until it.endMillis } else null
+    val activeSkip = if (chrome.showsTimeline) skips.skipRuns().firstOrNull { position in it } else null
     val playNext = { next?.let { playEpisode?.invoke(it) }; Unit }
     val openEpisodes = if (seriesEpisode) ({ episodesOpen = true; interaction++; Unit }) else null
     val nextEnabled = next != null && playEpisode != null
@@ -423,14 +423,14 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         val callback = latestReplay
         if (callback != null) callback() else if (paused) toggle()
     }
-    fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false, chosen = false) }
+    fun skipSegment(run: SkipRun) { if (seekTarget == null) seekTo(run.endMillis, reveal = false, chosen = false) }
     val nothingFollows = !hasNextEpisode && !nextEpisodeLoading
     LaunchedEffect(rendering, position, skips, tvExtras.skipIntros, tvExtras.skipCredits, nothingFollows, paused) {
         val due = autoSkip.due(rendering, position, skips) { it.skipsItself(tvExtras.skipIntros, tvExtras.skipCredits, fileLength, nothingFollows) }
         if (due != null && !paused && seekTarget == null) { seekTo(due.endMillis, reveal = false, automatic = true); autoSkip.skipped(due) }
     }
     LaunchedEffect(autoSkip.notice) { if (autoSkip.notice != null) { frameDelay(skippedNoticeMillis); autoSkip.notice = null } }
-    fun undoSkip(range: TvSkipRange) { autoSkip.undo(range); seekTo(range.startMillis, reveal = false) }
+    fun undoSkip(run: SkipRun) { autoSkip.undo(run); seekTo(run.startMillis, reveal = false) }
     val latestPaused by rememberUpdatedState(paused)
     fun applyFact(fact: PlayerFact) {
         seekPending?.let { target -> if (fact.settlesSeek(target) || seekMark.elapsedNow().inWholeSeconds >= SeekAbandonSeconds) seekPending = null }
@@ -1017,7 +1017,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 if (!locked && phonePanel == null && !showEnded && !showTracks && sync == null && !stopped) {
                     val promptBottom = maxOf(panelBottomInset, 104.dp)
                     if (skippedNotice != null) PlayerSkippedNotice(skippedNotice, controlInsets, promptBottom) { undoSkip(skippedNotice) }
-                    else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
+                    else if (activeSkip != null) PlayerSkipPrompt(activeSkip.left(position), controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
                 (controlError?.takeIf { !stopped && !reconnecting } ?: playerNotice?.unlessInPanel(showTracks)?.text ?: waitNotice?.takeIf { !stopped && !paused && !sourcesOpen })?.let { notice ->
