@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.believedMillis
 
 internal const val skippedNoticeMillis = 5_000L
 internal const val creditsTailMillis = 10_000L
@@ -41,6 +43,7 @@ internal class SegmentAutoSkip {
             runFrom = input.positionMillis + input.timelineOffsetMillis
             runChosen = input.startChosen || input.positionMillis > 0
         }
+        if (input?.place?.missed(PlayerFact.Progress(position, input.believedMillis)) == true) return null
         if (position < runFrom) { runFrom = position; runChosen = false }
         return segments.firstOrNull { range ->
             position in range.startMillis until range.endMillis && range.kind to range.startMillis !in undone && enabled(range) &&
