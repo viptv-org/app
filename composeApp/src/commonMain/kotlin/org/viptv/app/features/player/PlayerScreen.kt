@@ -149,6 +149,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var seekTarget by remember(playbackKey) { mutableStateOf<Long?>(null) }
     var seekPending by remember(playbackKey) { mutableStateOf<Long?>(null) }
     var seekMark by remember(playbackKey) { mutableStateOf(kotlin.time.TimeSource.Monotonic.markNow()) }
+    var placedInput by remember(playbackKey) { mutableStateOf(input) }
+    if (input != null && input !== placedInput) {
+        placedInput = input
+        if (seekTarget == null) position = input.positionMillis + input.timelineOffsetMillis
+    }
     val autoSkip = remember(playbackKey) { SegmentAutoSkip() }
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }

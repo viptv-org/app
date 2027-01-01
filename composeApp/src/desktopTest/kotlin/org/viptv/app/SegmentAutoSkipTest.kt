@@ -51,6 +51,21 @@ class SegmentAutoSkipTest {
         assertNull(skip.due(opened, 101_000, listOf(intro), all))
     }
 
+    @Test fun nothingSkipsUntilThePlayerReachesTheSavedPlace() {
+        val skip = SegmentAutoSkip(); val opened = input(681_796)
+        assertNull(skip.due(opened, 0, listOf(openingIntro), all))
+        assertNull(skip.due(opened, 70_000, listOf(intro), all))
+        assertNull(skip.due(opened, 681_796, listOf(openingIntro, credits), all))
+        assertEquals(credits, skip.due(opened, 1_290_100, listOf(openingIntro, credits), all))
+    }
+
+    @Test fun aViewerWhoGoesBackBeforeTheIntroStillSkipsIt() {
+        val skip = SegmentAutoSkip(); val opened = input(681_796)
+        opened.place.sought(30_000, chosen = true); skip.seeked(30_000)
+        assertNull(skip.due(opened, 30_000, listOf(intro), all))
+        assertEquals(intro, skip.due(opened, 60_100, listOf(intro), all))
+    }
+
     @Test fun aFreshEpisodeSkipsAnIntroAtZeroEvenWhenTheMarkersArriveLate() {
         val skip = SegmentAutoSkip(); val opened = input()
         assertNull(skip.due(opened, 6_000, emptyList(), all))
