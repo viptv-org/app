@@ -201,6 +201,9 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackWait: org.viptv.app.player.PlaybackWait? = null
     internal var liveRecovery: LiveRecovery? = null
     internal var liveRecoveryJob: Job? = null
+    internal var liveStream: LiveStream? = null
+    internal var liveSteady: SteadyPlay? = null
+    internal val suspended = MutableStateFlow(false)
     internal val liveFailoverTried = mutableSetOf<String>()
     internal val liveGatewayFallback = mutableSetOf<String>()
     internal var gatewayFallbackCause: GatewayFallbackCause? = null

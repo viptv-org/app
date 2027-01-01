@@ -10,6 +10,7 @@ import org.viptv.app.connection.isFinalRefusal
 import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.SOURCE_CUT
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -48,8 +49,10 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         cancelLiveRecovery()
         return false
     }
+    val leftover = input?.failureDetail?.code == LIVE_LEFTOVER
+    val away = isLive && viewerIsAway(input)
     val web = playbackPlatform == ClientPlatform.Web
-    if (web && directLiveStartup(source, input)) {
+    if (!away && !leftover && web && directLiveStartup(source, input)) {
         liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
         cancelPlaybackStall()
@@ -62,7 +65,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     }
     val backups = !desktopLocal && isLiveChannel && state.sources.size > 1 &&
         backupMayFollow(origin, operation, openedAgain = recovering != null || !firstFrameSeen && source.id in liveGatewayFallback)
-    if (backups && liveAutoFailover && !firstFrameSeen) {
+    if (!away && backups && liveAutoFailover && !firstFrameSeen) {
         liveFailoverTried.add(source.id)
         val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
         if (backup != null) {
@@ -80,8 +83,9 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     }
     if (input != null && (!input.live || state.playback !== input)) return false
     if (recovering != null && liveRecoveryJob?.isActive == true) return true
-    val attempts = recovering?.attempts ?: 0
-    if (attempts >= liveRecoveryDelaysMillis.size) {
+    val playedOn = liveStream?.takeIf { it.sourceId == source.id }?.playedOn == true && input?.failureDetail?.code == SOURCE_CUT
+    val attempts = recovering?.attempts?.takeUnless { playedOn } ?: 0
+    if (!away && attempts >= liveRecoveryDelaysMillis.size) {
         cancelLiveRecovery()
         if (backups) {
             liveFailoverTried.add(source.id)
@@ -100,18 +104,24 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
     reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))
-    liveRecovery = LiveRecovery(source.id, attempts + 1, failedInput = input ?: recovering?.failedInput, forceGateway = useGateway)
+    liveRecovery = LiveRecovery(source.id, if (playedOn) 0 else minOf(attempts + 1, liveRecoveryDelaysMillis.size), failedInput = input ?: recovering?.failedInput, forceGateway = useGateway)
     val screen = if (state.inPlayerSettings()) Screen.Settings else Screen.Player
     updateState { next ->
-        next.copy(screen = screen, liveReconnecting = true, playbackFailure = null, openFailure = null)
+        next.copy(screen = screen, liveReconnecting = !away || next.liveReconnecting, playbackFailure = null, openFailure = null,
+            playback = next.playback.takeUnless { leftover })
     }
+    val waiting = mutable.value.playback
     liveRecoveryJob?.cancel()
     liveRecoveryJob = scope.launch {
-        delay(liveRecoveryDelaysMillis[attempts])
+        if (!away && !playedOn) delay(liveRecoveryDelaysMillis[attempts])
+        if (waiting != null && mutable.value.paused) updateState { it.copy(liveReconnecting = false) }
+        awaitViewer(waiting)
         liveRecoveryJob = null
         val now = mutable.value
+        if (now.playback !== waiting) return@launch cancelLiveRecovery()
         if (now.playingSource?.id != source.id || now.playbackFailure != null || liveRecovery?.sourceId != source.id) return@launch
-        openSource(source, forceGateway = useGateway, pausedAfterOpen = now.paused)
+        if (!now.liveReconnecting) updateState { it.copy(liveReconnecting = true) }
+        openSource(source, forceGateway = useGateway)
     }
     return true
 }
@@ -138,16 +148,18 @@ internal fun ApplicationController.directLiveStartup(source: SourceCandidate, in
 }
 
 internal fun ApplicationController.noteLiveRecoveryHealth(fact: PlayerFact) {
-    val recovering = liveRecovery ?: return
-    val current = mutable.value.playback ?: return
-    if (fact !is PlayerFact.Presentation || liveRecoveryJob != null || !firstFrameSeen ||
-        current === recovering.failedInput || mutable.value.playingSource?.id != recovering.sourceId) return
+    val current = mutable.value.playback?.takeIf { it.live } ?: return
+    if (liveRecoveryJob != null || !firstFrameSeen || current === liveRecovery?.failedInput) return
+    if (fact is PlayerFact.Presentation && mutable.value.liveReconnecting) updateState { it.copy(liveReconnecting = false) }
+    val steady = liveSteady?.takeIf { it.input === current } ?: SteadyPlay(current).also { liveSteady = it }
+    if (!steady.observe(fact, clockMillis())) return
     liveRecovery = null
-    if (mutable.value.liveReconnecting) updateState { it.copy(liveReconnecting = false) }
+    liveFailoverTried.clear()
 }
 
 internal fun ApplicationController.cancelLiveRecovery() {
     liveRecoveryJob?.cancel(); liveRecoveryJob = null
     liveRecovery = null
+    liveStream = null
     if (mutable.value.liveReconnecting) updateState { it.copy(liveReconnecting = false) }
 }

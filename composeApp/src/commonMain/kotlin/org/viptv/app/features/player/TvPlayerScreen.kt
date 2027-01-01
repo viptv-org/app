@@ -268,7 +268,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         Box(Modifier.fillMaxSize().onGloballyPositioned { stage = it }) {
             if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (rendering != null && !stopped) surface(rendering, paused || input == null, LocalFitToScreen.current, Modifier.fillMaxSize().guideWindow(stage, window.takeIf { guiding }), {
-                if (input === rendering) { noteSlate(it); state.observe(it); observe(it) }
+                if (input === rendering) { noteSlate(it); state.observe(it, paused); observe(it) }
             }, state.commands)
             if (input != null && previewFrame != null && episodePicker.awaitingPresentation)
                 AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

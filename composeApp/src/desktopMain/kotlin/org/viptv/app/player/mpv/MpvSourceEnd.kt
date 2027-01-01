@@ -9,6 +9,7 @@ private const val WHOLE_FILE = .95
 internal class MpvSourceEnd {
     private var size = 0L
     private var gone = false
+    val sized: Boolean get() = size > 0
 
     fun observe(fileSize: Long?) {
         gone = size > 0 && (fileSize ?: 0) <= 0

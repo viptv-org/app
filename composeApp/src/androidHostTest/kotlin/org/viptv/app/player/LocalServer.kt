@@ -8,7 +8,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.Executors
 
-internal class LocalServer(private val files: Map<String, ByteArray>) : AutoCloseable {
+internal class LocalServer(private val files: Map<String, ByteArray>, private val sized: Boolean = true) : AutoCloseable {
     private val workers = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0).apply {
         executor = workers
@@ -20,6 +20,11 @@ internal class LocalServer(private val files: Map<String, ByteArray>) : AutoClos
 
     private fun HttpExchange.answer(content: ByteArray?) {
         if (content == null) { sendResponseHeaders(404, -1); close(); return }
+        if (!sized) {
+            sendResponseHeaders(200, 0)
+            runCatching { responseBody.use { it.writePieces(content, 0, content.size) } }
+            return
+        }
         val range = requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.split('-')
         val from = range?.first()?.toInt() ?: 0
         val to = range?.last()?.toIntOrNull() ?: content.lastIndex

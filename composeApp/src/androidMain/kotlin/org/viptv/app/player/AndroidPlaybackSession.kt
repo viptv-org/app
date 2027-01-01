@@ -227,7 +227,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (opened) {
             player.playWhenReady = !paused
             progress(); properties(); tracks.changed(); status()
-            if (presented) emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, exact = false))
+            if (presented) emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, exact = false, statesEnd = statesItsEnd()))
             return
         }
         opened = true
@@ -259,8 +259,11 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         reportTvAudio()
         stall()
         progress()
-        emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, atNanos = atMillis * 1_000_000L, exact = false))
+        emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, atNanos = atMillis * 1_000_000L, exact = false, statesEnd = statesItsEnd()))
     }
+    private fun statesItsEnd(): Boolean = player.currentTimeline.takeIf { !it.isEmpty }
+        ?.getWindow(player.currentMediaItemIndex, Timeline.Window())
+        ?.let { !it.isPlaceholder && !it.isDynamic && !it.isLive } == true
     private fun stall() {
         if (player.playbackState == Player.STATE_READY) { seeking = false; liveEdgeRecoveries = 0 }
         if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) jump = null

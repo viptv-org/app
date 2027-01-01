@@ -22,6 +22,7 @@ internal data class MpvState(
     val cacheAheadMs: Long? = null, val cacheBytesPerSecond: Long? = null, val audioCodec: String? = null,
     val videoCodec: String? = null, val audioOutputChannels: String? = null, val readToMs: Long? = null,
     val atPlace: Boolean = false, val picture: MpvPicture = MpvPicture.None, val decodedToMs: Long? = null, val fed: Boolean = false,
+    val statesEnd: Boolean = false,
 ) {
     fun work(): PlayerFact.Working? = if (status == "Buffering") PlayerFact.Working(readToMs ?: 0, decodedToMs, fed) else null
 }
@@ -168,7 +169,7 @@ internal class MpvSession(input: PlaybackInput) {
         val known = if (loaded) length.of(duration, readTo, atEnd = readWhole)?.let { (it * 1000).toLong() } else null
         val ended = loaded && text("eof-reached") == "yes"
         val before = state.value.let { if (it.loaded) it else it.copy(positionMs = startMillis, videoMs = startMillis) }
-        if (ended && error == null && (live || sourceEnd.isCut(before.positionMs, readTo?.let { (it * 1000).toLong() }, lastByte, known ?: declaredMillis)))
+        if (ended && error == null && sourceEnd.isCut(before.positionMs, readTo?.let { (it * 1000).toLong() }, lastByte, known ?: declaredMillis))
             error = MPV_SOURCE_CUT
         // At a cut mpv's own position may already be the end of the title.
         val kept = before.takeIf { error == MPV_SOURCE_CUT }
@@ -185,7 +186,8 @@ internal class MpvSession(input: PlaybackInput) {
             text("video-codec"), text("audio-out-params/channels"), length.reading?.takeIf { loaded }?.let { (it * 1000).toLong() },
             atPlace, mpvPicture(tracks, videoOff = text("options/vid") == "no"),
             reading?.get("reader-pts")?.jsonPrimitive?.doubleOrNull?.let { (it * 1000).toLong() },
-            readWhole || (ahead ?: 0) >= PLAYBACK_FED_MILLIS)
+            readWhole || (ahead ?: 0) >= PLAYBACK_FED_MILLIS,
+            statesEnd = sourceEnd.sized && (known != null || text("file-format") != "hls") || known != null && !readWhole)
     }
     suspend fun command(vararg args: String) = withContext(dispatcher) {
         check(!closing.get()); require(args.none { '\u0000' in it })

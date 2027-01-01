@@ -125,6 +125,7 @@ internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
 fun ApplicationController.tryPlaybackAgain() {
     val state = mutable.value
     if (state.playbackFailure == PlaybackFailure.NotReady) return retryStandIn()
+    if (state.playbackFailure == PlaybackFailure.RecordingEnded) return state.playingSource?.let(::retrySource) ?: Unit
     declaredFailure?.again?.let { again -> if (!rejectOfflinePlayerAction()) again(); return }
     val input = state.playback ?: return
     val download = input.downloadId()

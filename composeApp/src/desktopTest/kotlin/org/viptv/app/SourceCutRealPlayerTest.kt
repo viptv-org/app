@@ -7,6 +7,7 @@ import org.viptv.app.guardrails.RealPlayerTest
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
 import org.viptv.app.player.mediaProgress
 import org.viptv.app.player.mpv.MpvSession
 import org.viptv.app.state.*
@@ -32,7 +33,8 @@ class SourceCutRealPlayerTest {
         fun byteAt(second: Int) = parts.take(second + 1).sumOf { it.size }
     }
 
-    private class Host(private val film: Film, cutAt: Int? = null, private val refusal: Int? = 403, private val awayFor: Duration = Duration.INFINITE) : AutoCloseable {
+    private class Host(private val film: Film, cutAt: Int? = null, private val refusal: Int? = 403, private val awayFor: Duration = Duration.INFINITE,
+        private val sized: Boolean = true) : AutoCloseable {
         private val end = cutAt?.let(film::byteAt) ?: film.bytes.size
         private val server = ServerSocket(0, 16, InetAddress.getLoopbackAddress())
         private val sockets = ConcurrentHashMap.newKeySet<Socket>()
@@ -62,6 +64,10 @@ class SourceCutRealPlayerTest {
             }
             val from = Regex("[Rr]ange: bytes=(\\d+)-").find(head)?.groupValues?.get(1)?.toInt() ?: 0
             val size = film.bytes.size
+            if (!sized) {
+                out.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".encodeToByteArray() + film.bytes)
+                return@use
+            }
             out.write(("HTTP/1.1 206 Partial Content\r\nAccept-Ranges: bytes\r\nContent-Range: bytes $from-${size - 1}/$size\r\n" +
                 "Content-Length: ${size - from}\r\nConnection: close\r\n\r\n").encodeToByteArray())
             val until = if (back) size else end
@@ -187,10 +193,13 @@ class SourceCutRealPlayerTest {
         val input = state.playback!!.also { played = it }
         val session = MpvSession(input)
         try {
+            if (input.live) session.property("speed", "5")
             session.start(input)
             awaitState(1.minutes, what) {
                 val now = session.state.value
                 controller.observePlaybackFor(input, input.mediaProgress(now.positionMs, now.durationMs))
+                if (input.live && now.atPlace && state.presentation == null)
+                    controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, statesEnd = now.statesEnd))
                 if (now.error != null) controller.observePlaybackFor(input, PlayerFact.Failed)
                 else controller.observePlaybackFor(input, PlayerFact.Status(now.status))
                 if (statuses.lastOrNull() != now.status) statuses += now.status
@@ -218,11 +227,20 @@ class SourceCutRealPlayerTest {
     }
 
     @Test fun aChannelThatStopsReconnectsInsteadOfEnding() {
-        for (cutAt in listOf(4, null)) watching(channel, Host(Film(null, seconds = 8), cutAt = cutAt), from = 0, live = true) {
+        for (host in listOf(Host(Film(null, seconds = 8), cutAt = 4), Host(Film(null, seconds = 8), sized = false))) watching(channel, host, from = 0, live = true) {
             controller.playSource(source)
             watch("the channel to reconnect") { state.liveReconnecting || state.playbackEnded || state.playbackFailure != null }
-            assertTrue(state.liveReconnecting, "cut at $cutAt: ${statuses.snapshot()}")
+            assertTrue(state.liveReconnecting, "${statuses.snapshot()}")
             assertFalse(state.playbackEnded)
+        }
+    }
+
+    @Test fun aRecordingListedAsAChannelEndsForGood() {
+        for (header in listOf(40, null)) watching(channel, Host(Film(header, seconds = 40)), from = 0, live = true) {
+            controller.playSource(source)
+            watch("the recording to end") { state.liveReconnecting || state.playbackEnded || state.playbackFailure != null }
+            assertEquals(PlaybackFailure.RecordingEnded, state.playbackFailure, "header $header: ${statuses.snapshot()}")
+            assertFalse(state.liveReconnecting)
         }
     }
 }

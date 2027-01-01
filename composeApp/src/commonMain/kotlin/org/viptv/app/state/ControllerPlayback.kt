@@ -451,6 +451,7 @@ fun ApplicationController.replayPlayback() {
 }
 
 fun ApplicationController.suspendPlayback() {
+    suspended.value = true
     val state = mutable.value
     if (state.playback == null || backgroundPlayback != null) return
     playerIdle.leftAt()
@@ -462,6 +463,7 @@ fun ApplicationController.suspendPlayback() {
 }
 
 fun ApplicationController.resumePlayback() {
+    suspended.value = false
     if (closeIdlePlayerOnReturn()) return
     val input = backgroundPlayback ?: return
     backgroundPlayback = null
@@ -476,7 +478,7 @@ fun ApplicationController.observePlaybackFor(input: PlaybackInput?, fact: Player
 }
 
 internal fun ApplicationController.observePlayback(fact: PlayerFact) {
-    if (refuseStandIn(fact)) return
+    if (refuseStandIn(fact) || liveEnded(fact)) return
     if (fact is PlayerFact.Startup) {
         if (fact.fraction != startupBuffered) { startupBuffered = fact.fraction; updateState { it } }
         return
@@ -488,7 +490,6 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         updateState { next -> next.copy(presentation = fact, openingSource = null) }
         firstFrameSeen = true
         mutable.value.playback?.takeIf { !it.live }?.viewing?.shown = true
-        liveFailoverTried.clear()
         mutable.value.selectedProfile?.let { profile ->
             rememberStartedSource(profile, mutable.value.sourceTitle, mutable.value.playingSource)
             rememberProviderAffinity(profile)

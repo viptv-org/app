@@ -98,7 +98,7 @@ internal class PlaybackOwner(
     fun observe(playback: OwnedPlayback, fact: PlayerFact) {
         if (this.playback !== playback) return playback.report(fact)
         when {
-            fact is PlayerFact.Status && fact.name == "Ended" -> { finished = true; wanted = false; playback.report(fact) }
+            fact.ended && !playback.live -> { finished = true; wanted = false; playback.report(fact) }
             else -> playback.report(fact)
         }
         refresh()

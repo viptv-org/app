@@ -37,7 +37,7 @@ import org.viptv.engine.wire.Card
 
 internal enum class PlayerFailureLayout { Phone, Desktop, Tv }
 
-enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, NotReopened, DeviceStalled, DownloadFailed, DownloadIncomplete }
+enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady, NotReopened, DeviceStalled, DownloadFailed, DownloadIncomplete, RecordingEnded }
 
 internal const val ChooseAnotherSource = "Choose another source"
 
@@ -45,6 +45,7 @@ internal class PlayerFailureAction(val label: String, val icon: ImageVector?, va
 
 internal fun failureHeadline(live: Boolean = false, failure: PlaybackFailure? = null, localFailure: Boolean = false): String = when {
     localFailure && failure?.usesDedicatedRetry != true -> DESKTOP_PLAYBACK_UNAVAILABLE
+    failure == PlaybackFailure.RecordingEnded -> "This recording has ended"
     live -> "Can’t play this channel"
     failure == PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
     failure == PlaybackFailure.DeviceStalled -> FALLBACK_REASON_DEVICE_STALLED
@@ -63,6 +64,7 @@ internal fun failureDescription(failure: PlaybackFailure?, source: String?, posi
     val next = if (positionMillis > 0) " to continue from ${playbackTime(positionMillis)}" else ""
     if (failure == PlaybackFailure.DeviceStalled) return "This device had trouble playing the video. Try again, or choose a source in lower quality$next."
     if (failure == PlaybackFailure.DownloadFailed) return "The file on this device didn’t play. Try again, or choose another source$next."
+    if (failure == PlaybackFailure.RecordingEnded) return "This channel plays a recording. $PlaybackEndReplayLabel it or choose another source."
     val cause = when {
         failure == PlaybackFailure.Undecodable -> "This device can’t decode this stream."
         source != null -> "$source didn’t respond."
@@ -82,12 +84,14 @@ internal fun incompleteDescription(endMillis: Long, offline: Boolean): String = 
 internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, retry: (() -> Unit)?, fallbackLabel: String?,
     localFailure: Boolean = false): PlayerFailureAction? = when {
     failure == PlaybackFailure.DownloadIncomplete -> null
+    failure == PlaybackFailure.RecordingEnded -> tryAgain?.let { PlayerFailureAction(PlaybackEndReplayLabel, Lucide.RotateCcw, it) }
     failure?.usesDedicatedRetry == true -> tryAgain?.let(::tryAgainAction)
     localFailure -> retry?.let(::tryAgainAction)
     else -> retry?.let { retryAction(fallbackLabel, it) }
 }
 
-private val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.NotReopened, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed)
+private val TryAgainFirst = setOf(PlaybackFailure.NotReady, PlaybackFailure.NotReopened, PlaybackFailure.DeviceStalled, PlaybackFailure.DownloadFailed,
+    PlaybackFailure.RecordingEnded)
 
 internal val PlaybackFailure.usesDedicatedRetry: Boolean get() = this in TryAgainFirst
 

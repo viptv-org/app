@@ -426,6 +426,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     LaunchedEffect(autoSkip.notice) { if (autoSkip.notice != null) { frameDelay(skippedNoticeMillis); autoSkip.notice = null } }
     fun undoSkip(range: TvSkipRange) { autoSkip.undo(range); seekTo(range.startMillis, reveal = false) }
+    val latestPaused by rememberUpdatedState(paused)
     fun applyFact(fact: PlayerFact) {
         seekPending?.let { target -> if (fact.settlesSeek(target) || seekMark.elapsedNow().inWholeSeconds >= SeekAbandonSeconds) seekPending = null }
         when (fact) {
@@ -449,7 +450,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Startup, is PlayerFact.Working, PlayerFact.Stuck -> Unit
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
-                upNext.status(fact.name == "Ended")
+                upNext.status(fact.endsTitle(rendering))
                 if (fact.name == "Playing") playbackActive = true
             }
             is PlayerFact.Presentation -> Unit
@@ -459,7 +460,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 else -> { if (fact.control == PlaybackControl.Seek) seekTarget = null; controlError = fact.control.errorCopy }
             }
             PlayerFact.ProbableErrorSlate -> slateNotice = true
-            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (!fact.stopsRenderer(rendering)) buffering = true else {
+            PlayerFact.Failed, PlayerFact.Undecodable, is PlayerFact.CutShort -> if (!fact.stopsRenderer(rendering)) buffering = !latestPaused else {
                 buffering = false; failed = true; if (fact == PlayerFact.Undecodable) undecodable = true
             }
         }
