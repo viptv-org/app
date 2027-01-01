@@ -51,8 +51,7 @@ class LiveEndTest : SeekingTest() {
         served["channel.ts"] = TransportStreamFile.of(0 until 12)
         tunes("channel.ts", sized = false) {
             repeat(2) { round ->
-                watches { state.liveReconnecting || state.playbackEnded || state.paused }
-                assertTrue(PlayerFact.Status("Ended") in facts.snapshot())
+                watches { PlayerFact.Status("Ended") in facts.snapshot() }
                 assertTrue(state.liveReconnecting && !state.paused && !state.playbackEnded)
                 assertEquals(round + 1, viewer.liveRecovery?.attempts)
             }
