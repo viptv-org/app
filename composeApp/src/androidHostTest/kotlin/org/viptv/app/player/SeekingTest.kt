@@ -45,7 +45,8 @@ abstract class SeekingTest {
             idleUntil { asked.isCompleted }
         }
         fun seeks(positionMillis: Long) { asks(PlayerCommand.Seek(positionMillis)); lands(positionMillis) }
-        fun playsUntil(stepMillis: Long = 50, condition: () -> Boolean) {
+        fun playsUntil(condition: () -> Boolean) = playsUntil(stepMillis = 50, condition)
+        fun playsUntil(stepMillis: Long, condition: () -> Boolean) {
             player.play()
             idleUntil(stepMillis = stepMillis) { session.progress(); condition() }
         }
