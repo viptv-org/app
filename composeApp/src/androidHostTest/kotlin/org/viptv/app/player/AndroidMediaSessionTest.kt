@@ -6,6 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.session.MediaController
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.junit.Test
@@ -13,6 +14,7 @@ import org.junit.runner.RunWith
 import org.viptv.app.RecordedList
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
@@ -34,11 +36,12 @@ class AndroidMediaSessionTest {
         var durationMillis: Long? = null
         var metadata = MediaMetadata.EMPTY
         var replacements = 0
+        var items = 1
         override fun getState(): State = State.Builder()
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
             .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaylist(listOf(MediaItemData.Builder("title").setMediaMetadata(metadata)
-                .setDurationUs(durationMillis?.let { it * 1000 } ?: C.TIME_UNSET).build()))
+            .setPlaylist(List(items) { MediaItemData.Builder("title $it").setMediaMetadata(metadata)
+                .setDurationUs(durationMillis?.let { it * 1000 } ?: C.TIME_UNSET).build() })
             .setPlaybackState(phase)
             .setContentPositionMs(positionMillis)
             .setContentBufferedPositionMs { bufferedMillis }
@@ -137,6 +140,22 @@ class AndroidMediaSessionTest {
             assertFalse(player.playing)
         }
         assertTrue(controls.targets.isEmpty())
+    }
+
+    @Test fun theNextConnectionOfAChannelIsNothingToSkipTo() {
+        val player = PlayerStub(Looper.getMainLooper())
+        player.update { items = 2; playing = true; phase = Player.STATE_READY }
+        session(player, Controls()).use { media ->
+            val asked = MediaController.Builder(RuntimeEnvironment.getApplication(), media.session.token).buildAsync()
+            while (!asked.isDone) shadowOf(Looper.getMainLooper()).idle()
+            val controls = asked.get()
+            try {
+                assertTrue(controls.hasNextMediaItem())
+                assertFalse(controls.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+                assertFalse(controls.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+                assertTrue(controls.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+            } finally { controls.release() }
+        }
     }
 
     @Test fun theSessionCarriesTheEpisodeArtworkShowEpisodeLineAndType() {
