@@ -35,6 +35,7 @@ import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.features.player.SkipRun
 import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerState
 import org.viptv.app.features.player.TvSkipKind
@@ -656,7 +657,7 @@ class SavedPlaceTest {
 
     @Test fun skippingTheIntroAfterAMissedStartSavesNothing() = everyStart { name, open ->
         startsAtZeroInsteadOf(open)
-        remote().skip(intro)
+        remote().skip(SkipRun(listOf(intro)))
         plays(90_000, 90_500, 120_000)
         leaves()
         assertEquals(emptyList(), server.writes.snapshot(), name)
@@ -666,7 +667,7 @@ class SavedPlaceTest {
     @Test fun skippingTheIntroFromTheBeginningSaves() = device(Answer.NoRecord) {
         opens { playDownload(id, startOver = true) }
         plays(0, 500, 10_000)
-        remote().skip(intro)
+        remote().skip(SkipRun(listOf(intro)))
         plays(90_000, 90_500)
         leaves()
         assertEquals(listOf(90_500L to false), server.writes.snapshot())

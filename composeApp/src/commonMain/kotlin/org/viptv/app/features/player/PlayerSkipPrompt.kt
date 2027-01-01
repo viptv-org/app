@@ -21,7 +21,7 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun PlayerSkipPrompt(skip: TvSkipRange, insets: WindowInsets, bottom: Dp, activate: () -> Unit) {
+internal fun PlayerSkipPrompt(skip: SkipRun, insets: WindowInsets, bottom: Dp, activate: () -> Unit) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
         Button(activate, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = bottom).height(44.dp),
             shape = RoundedCornerShape(12.dp),
@@ -35,7 +35,7 @@ internal fun PlayerSkipPrompt(skip: TvSkipRange, insets: WindowInsets, bottom: D
 }
 
 @Composable
-internal fun PlayerSkippedNotice(skip: TvSkipRange, insets: WindowInsets, bottom: Dp, undo: () -> Unit) {
+internal fun PlayerSkippedNotice(skip: SkipRun, insets: WindowInsets, bottom: Dp, undo: () -> Unit) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
         Row(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = bottom).height(44.dp)
             .clip(RoundedCornerShape(12.dp)).background(Palette.raised).padding(start = 16.dp, end = 4.dp),
