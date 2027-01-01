@@ -44,7 +44,7 @@ internal class RetryKeepsTheRemoteTest {
 
     private val pages = listOf(
         Page("Search", "GET /api/search?", "Harbor Lights 1", "All") { controller.navigate(Screen.Search); controller.search("harbor") },
-        Page("My List", "GET /api/profiles/1/library?", "Harbor Lights 1", "My List") { controller.navigate(Screen.Library) },
+        Page("My List", "GET /api/profiles/1/library?", "Play", "My List") { controller.navigate(Screen.Library) },
         Page("Continue Watching", "GET /api/profiles/1/continue?", "Harbor Lights 1", "My List") { controller.navigate(Screen.ContinueWatching) },
         Page("History", "GET /api/profiles/1/history?", "Harbor Lights 1", "My List") { controller.navigate(Screen.History) },
         details("movie"), details("series"),

@@ -1,6 +1,8 @@
 package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.viptv.app.guardrails.TestTimeout
@@ -200,7 +202,7 @@ class BrowseTryAgainTest {
         assertEquals(asked.distinct(), asked, "a second press asked again")
         showing("movie")
         frames(30)
-        assertEquals(listOf(server.title("movie")), focused())
+        landsOnTheHero("after the answer")
     }
 
     @Test fun theRemoteLandsOnTheFirstTitleOfAFilterThatFailed() = RetryApp(Surfaces.tv, images, density = 1f).use { app ->
@@ -208,8 +210,7 @@ class BrowseTryAgainTest {
             controller.navigate(Screen.Movies)
             showing("movie")
             frames(20)
-            key(Key.DirectionDown); frames(20)
-            assertEquals(listOf("Play"), focused())
+            landsOnTheHero("on the opened page")
             key(Key.DirectionDown); frames(20)
             assertEquals(listOf("${server.title("movie")}, Movie"), focused())
             repeat(3) { key(Key.DirectionDown); frames(20) }
@@ -219,7 +220,7 @@ class BrowseTryAgainTest {
             press()
             showing("movie")
             frames(30)
-            assertEquals(listOf(server.title("movie")), focused())
+            landsOnTheHero("after the answer")
         }
     }
 
@@ -238,6 +239,13 @@ class BrowseTryAgainTest {
         assertEquals(Screen.Movies, state.screen)
     }
 
+    private fun RetryApp.landsOnTheHero(at: String) {
+        assertEquals(listOf("Play"), focused(), at)
+        val hero = nodes().single { it.config.getOrNull(SemanticsProperties.StateDescription)?.startsWith("1 of ") == true }
+        assertEquals(server.title("movie"), label(hero), at)
+        assertEquals(Screen.Movies, state.screen)
+    }
+
     private val framesBeforeTheAnswer = 0..3
 
     @Test @Each("framesBeforeTheAnswer") fun anAnswerThatBeatsThePlaceholdersStillBringsTheRemoteAlong(wait: Int) = onTheRemote { paths, open ->
@@ -250,7 +258,8 @@ class BrowseTryAgainTest {
             assertTrue(!state.busy, "the answer is not in after $wait frames")
             until("the answer") { (retry() != null) == fails && !loading() }
             frames(30)
-            on(if (fails) "Try again" else server.title("movie"), "with an answer after $wait frames")
+            val at = "with an answer after $wait frames"
+            if (fails) on("Try again", at) else landsOnTheHero(at)
         }
     }
 
@@ -286,7 +295,7 @@ class BrowseTryAgainTest {
         press()
         showing("movie")
         frames(30)
-        on(server.title("movie"), "after the answer")
+        landsOnTheHero("after the answer")
     }
 
     @Test fun theAnswerLeavesTheRemoteOnTheTab() = theAnswerLeavesTheRemoteOn("Movies", withoutFilters = true) { back() }

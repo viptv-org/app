@@ -19,6 +19,8 @@ import org.viptv.app.state.Screen
 import org.viptv.engine.wire.Card
 
 private const val COLLECTION = "catalog-collection"
+internal const val CatalogCarouselSlideMillis = 8000L
+private const val CATALOG_CAROUSEL_MAX_ITEMS = 5
 
 @Composable
 internal fun rememberCatalogGrid(screen: Screen?, cards: List<Card>, grid: LazyGridState, restore: PageRestoreState,
@@ -112,28 +114,36 @@ internal class CatalogGrid(
         if (layout == null) return
         scope.item(key = COLLECTION, span = { GridItemSpan(maxLineSpan) }, contentType = COLLECTION) {
             val actions = LocalCardActions.current ?: return@item
-            val index = selected.landing(keys.size, keys::get) ?: return@item
-            val card = cards[index]
+            val featured = remember(cards) { cards.take(CATALOG_CAROUSEL_MAX_ITEMS) }
+            val featuredKeys = remember(keys) { keys.take(CATALOG_CAROUSEL_MAX_ITEMS) }
+            val index = selected.landing(featuredKeys.size, featuredKeys::get) ?: return@item
+            val card = featured[index]
             val removal = LocalListRemoval.current?.takeIf { it.replacesSave }
             val anchored = if (onCollection) Modifier.focusRequester(restore.focus) else Modifier
             val visible by remember(this@CatalogGrid) { derivedStateOf { grid.firstVisibleItemIndex == before || grid.shows(before) } }
-            if (visible) LaunchedEffect(keys[index]) {
+            if (visible) LaunchedEffect(featuredKeys[index]) {
                 delay(180)
                 actions.enrichSummary?.invoke(card)
+            }
+            if (visible && featured.size > 1) LaunchedEffect(featuredKeys, index, visible) {
+                restingFrameDelay(CatalogCarouselSlideMillis)
+                val next = (index + 1) % featured.size
+                selected.mark(featuredKeys[next], next)
             }
             val details = actions.summary?.invoke(card)
             fun mark() = restore.mark(COLLECTION, 0)
             // The TV cache window premeasures this item on the way back up.
             // Replacing its spacer on the first visible pixel would build the
             // whole carousel in the middle of the scroll. Enrich only on screen.
-            CatalogCarousel(layout, cards, index,
-                select = { selected.mark(keys[it], it); mark() },
+            CatalogCarousel(layout, featured, index,
+                select = { selected.mark(featuredKeys[it], it); mark() },
                 play = { mark(); actions.play(it) }, save = removal?.request ?: actions.toggleSave,
                 details = { mark(); open(it) }, isSaved = { removal != null || actions.isSaved(it) },
                 modifier = modifier.scrollsAsOne().then(anchored),
                 heading = heading ?: "Featured", entry = collectionFocus, above = above,
                 toGrid = if (television) ({ move(before + 1, firstCard) }) else null,
-                onFocusChanged = { if (it) mark() }, selectedDetails = details, loadArtwork = television || visible)
+                onFocusChanged = { if (it) mark() }, selectedDetails = details, loadArtwork = television || visible,
+                below = firstCard)
         }
     }
 }
