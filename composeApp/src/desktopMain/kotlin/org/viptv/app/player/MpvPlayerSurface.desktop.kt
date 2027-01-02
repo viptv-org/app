@@ -35,7 +35,7 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 stage?.attach(playback)
                 onDispose { playback.leave(viewer); stage?.settle(playback) }
             }
-            if (stage == null) MpvPlaybackEffects(playback)
+            if (stage == null) MpvPlaybackEffects(playback) { null }
             MpvPicture(playback, viewer, modifier, stage?.drawn)
         }
     }
@@ -76,7 +76,7 @@ private fun MpvPicture(playback: MpvPlayback, viewer: MpvViewer, modifier: Modif
 }
 
 @Composable
-internal fun MpvPlaybackEffects(playback: MpvPlayback) {
+internal fun MpvPlaybackEffects(playback: MpvPlayback, wantsPause: (PlaybackInput) -> Boolean?) {
     val input = playback.input
     val session = playback.session
     val renderer = playback.renderer
@@ -280,7 +280,7 @@ internal fun MpvPlaybackEffects(playback: MpvPlayback) {
         if (opened) playback.tell(input.mediaProgress(state.positionMs, state.durationMs))
         if (state.error == MPV_SOURCE_CUT) input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
         if (state.error != null) playback.tell(PlayerFact.Failed)
-        else if (opened && transport.accept(state.status)) playback.tell(PlayerFact.Status(state.status))
+        else if (opened && transport.accept(state.status, wantsPause(input))) playback.tell(PlayerFact.Status(state.status))
         if (opened) state.work()?.let(playback::tell)
         if (opened) state.startupFill?.let { playback.tell(PlayerFact.Startup(it)) }
         if (opened) state.reportStats(input.stats, playback.presented.get(), lastDropped)

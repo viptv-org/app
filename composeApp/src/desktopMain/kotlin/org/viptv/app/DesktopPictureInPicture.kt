@@ -27,7 +27,10 @@ internal class DesktopPictureInPicture(scope: CoroutineScope, first: Application
     val mainKeys = DesktopPlayerKeyHost()
     val playingKeys get() = if (pip.playing != null) smallKeys else mainKeys
 
-    init { pip.smallFocused = { smallWindow?.isFocused == true } }
+    init {
+        pip.smallFocused = { smallWindow?.isFocused == true }
+        stage?.wantsPause = { input -> pip.controllers.map { it.state.value }.firstOrNull { it.playback === input }?.paused }
+    }
 
     @Composable
     fun InMainWindow(window: Window, content: @Composable () -> Unit) {

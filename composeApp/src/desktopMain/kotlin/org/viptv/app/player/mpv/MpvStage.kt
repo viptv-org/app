@@ -32,6 +32,7 @@ internal class MpvStage {
     fun attach(playback: MpvPlayback) { if (playback !in playbacks) playbacks += playback }
     fun settle(playback: MpvPlayback) { if (playback.closed) playbacks -= playback }
     var drawn: ((Window?, Long, Long) -> Unit)? = null
+    var wantsPause: (PlaybackInput) -> Boolean? = { null }
     val latest: MpvPlayback? get() = playbacks.lastOrNull { !it.closed }
     suspend fun awaitDrawn(window: () -> Window?) {
         withTimeoutOrNull(DrawnLimitMillis) { snapshotFlow { window()?.let(::shows) == true }.first { it } }
@@ -41,7 +42,7 @@ internal class MpvStage {
 }
 
 @Composable
-internal fun MpvStageContent(stage: MpvStage) = stage.playbacks.forEach { playback -> key(playback) { MpvPlaybackEffects(playback) } }
+internal fun MpvStageContent(stage: MpvStage) = stage.playbacks.forEach { playback -> key(playback) { MpvPlaybackEffects(playback, stage.wantsPause) } }
 
 @Stable
 internal class MpvViewer(val host: MpvRenderHost, paused: Boolean, fill: Boolean, look: CaptionLook, cover: CaptionCover, observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {

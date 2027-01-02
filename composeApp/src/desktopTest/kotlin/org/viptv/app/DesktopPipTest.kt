@@ -44,6 +44,17 @@ class DesktopPipTest : PlaybackBesideFixture() {
         player.closePlayer()
     }
 
+    @Test fun thePlayerKnowsOfAPauseBeforeAnyWindowHasDrawnIt() = runTest {
+        val player = playing()
+        val input = assertNotNull(player.state.value.playback)
+        val stage = assertNotNull(DesktopPictureInPicture(scopeOfItsOwn(), player).stage)
+        assertEquals(false, stage.wantsPause(input))
+        player.pausePlayback()
+        assertEquals(true, stage.wantsPause(input))
+        player.closePlayer()
+        assertNull(stage.wantsPause(input))
+    }
+
     @Test fun theSmallWindowKeepsPlayingUntilTheMainOneHasDrawn() = runTest {
         val player = playing()
         val input = player.state.value.playback
