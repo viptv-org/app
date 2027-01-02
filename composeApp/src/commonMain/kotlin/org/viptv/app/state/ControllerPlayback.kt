@@ -93,6 +93,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         mutable.value.selectedProfile == openedEpisode.profile && sameTitle(mutable.value.sourceTitle, openedEpisode.episode) &&
         mutable.value.screen == Screen.Player && episodeSwitch.value === openedEpisode.selection)
     if (!admissionCurrent()) return
+    endPlaybackBeside?.invoke()?.join()
     progressJob?.join()
     currentCoroutineContext().ensureActive()
     if (!admissionCurrent()) return
@@ -558,7 +559,7 @@ fun ApplicationController.closePlayer() {
     leavePlayer()
 }
 
-internal fun ApplicationController.leavePlayer() {
+internal fun ApplicationController.leavePlayer(): List<Job> {
     val returnTo = mutable.value.playerExit()
     val live = mutable.value.playback?.live == true
     cancelDownloadGrace()
@@ -575,8 +576,7 @@ internal fun ApplicationController.leavePlayer() {
     clearBestMatchSession()
     playerIdle.closed()
     liveSurf.stop()
-    saveLeavingProgress()
-    releasePlaybackSession()
+    val endings = listOfNotNull(saveLeavingProgress(), releasePlaybackSession())
     declaredFailure = null
     refusedStandIn = null
     updateState { next ->
@@ -598,6 +598,7 @@ internal fun ApplicationController.leavePlayer() {
         retrySources()
     }
     resumeAwaitingList()
+    return endings
 }
 
 fun ApplicationController.openDetailsFromPlayer(focusRelated: Boolean = false) {

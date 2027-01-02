@@ -119,8 +119,9 @@ class DesktopPlayerShortcutsTest {
         private val pointer: Boolean = !phone && !television,
         private val activationKeys: Boolean = !desktopShortcuts,
         private val withTextField: Boolean = false,
-        private val width: Int = if (phone) 390 else 1280,
-        private val height: Int = if (phone) 844 else 720,
+        private val mini: FakeMiniPlayer? = null,
+        private val width: Int = if (mini != null) 480 else if (phone) 390 else 1280,
+        private val height: Int = if (mini != null) 270 else if (phone) 844 else 720,
     ) : AutoCloseable {
         var paused by mutableStateOf(initialPaused)
         var fullscreen by mutableStateOf(initialFullscreen)
@@ -161,6 +162,7 @@ class DesktopPlayerShortcutsTest {
                             fullscreen = fullscreen,
                             toggleFullscreen = if (desktopShortcuts) ({ fullscreenToggles++; fullscreen = !fullscreen }) else null,
                             desktopShortcuts = desktopShortcuts,
+                            mini = mini,
                         )
                         if (withTextField) {
                             BasicTextField(
@@ -312,6 +314,25 @@ class DesktopPlayerShortcutsTest {
         assertNull(desktopPlayerShortcut(KeyEvent(Key.K, KeyEventType.KeyDown, isMetaPressed = true), controlsFocused = false))
         assertNull(desktopPlayerShortcut(KeyEvent(Key.DirectionLeft, KeyEventType.KeyDown, isAltPressed = true), controlsFocused = false))
         assertNull(desktopPlayerShortcut(KeyEvent(Key.M, KeyEventType.KeyDown, isShiftPressed = true), controlsFocused = false))
+    }
+
+    @Test fun theSmallWindowTakesThePlayerKeysAndReturnsOnFAndEscape() {
+        val mini = FakeMiniPlayer()
+        DesktopPlayerHarness(mini = mini).use { player ->
+            player.startPlaying()
+            assertFalse(player.hasContentDescription("Pause"))
+            player.press(Key.Spacebar)
+            assertEquals(1, player.toggles)
+            assertTrue(player.hasContentDescription("Play"), "a key shows the controls")
+            assertFalse(player.controlsVisible(), "the full player's controls stay away")
+            player.press(Key.DirectionDown)
+            assertTrue(player.hasText("Volume 95%"))
+            player.press(Key.F)
+            player.press(Key.Escape)
+            assertEquals(listOf("open", "open"), mini.calls)
+            assertEquals(0, player.fullscreenToggles)
+            assertEquals(0, player.closes)
+        }
     }
 
     @Test fun volumeStepAndMuteHelpersClampAndRestorePreviousLevel() {

@@ -22,6 +22,17 @@ class PlaybackTransportGateTest {
         assertTrue(gate.accept("Paused"))
     }
 
+    @Test fun aReportFromBeforeTheViewersPauseReachedThePlayerIsStale() {
+        val gate = PlaybackTransportGate()
+        gate.request(false, "Playing")
+        assertTrue(gate.accept("Playing", wantedPause = false))
+        assertFalse(gate.accept("Playing", wantedPause = true))
+        gate.request(true, "Playing")
+        assertFalse(gate.accept("Playing", wantedPause = true))
+        assertTrue(gate.accept("Paused", wantedPause = true))
+        assertTrue(gate.accept("Playing", wantedPause = true), "Later external SDK changes remain authoritative")
+    }
+
     @Test fun idempotentRequestDoesNotBlockLaterExternalTransport() {
         val gate = PlaybackTransportGate()
         gate.request(true, "Paused")

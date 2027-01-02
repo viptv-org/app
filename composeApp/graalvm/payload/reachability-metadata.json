@@ -4,6 +4,7 @@
       { "name": "<init>", "parameterTypes": ["java.lang.Object"] },
       { "name": "get", "parameterTypes": [] }
     ] },
+    { "type": "java.awt.Point", "jniAccessible": true, "fields": [{ "name": "x" }, { "name": "y" }] },
     { "type": "java.awt.Event", "jniAccessible": true, "fields": [{ "name": "target" }, { "name": "x" }, { "name": "y" }] },
     { "type": "java.awt.event.KeyEvent", "jniAccessible": true, "methods": [
       { "name": "<init>", "parameterTypes": ["java.awt.Component", "int", "long", "int", "int", "char", "int"] }

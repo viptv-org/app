@@ -10,285 +10,290 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import org.jetbrains.skia.Rect
 import org.viptv.app.connection.subtitleMode
 import org.viptv.app.player.mpv.*
 import org.viptv.engine.wire.SubtitleCandidate
 import java.io.File
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 @Composable
 internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, modifier: Modifier, observe: (PlayerFact) -> Unit, commands: Flow<PlayerCommand>) {
     key(input) {
         val host = mpvHost()
-        val result = remember { runCatching { host.session(input) } }
-        val session = result.getOrNull()
-        val latestObserve by rememberUpdatedState(observe)
-        val latestPaused by rememberUpdatedState(paused)
-        if (session == null) {
-            LaunchedEffect(Unit) { reportNativePlaybackFailure("mpv_initialization_failed"); latestObserve(PlayerFact.Failed) }
-        } else {
-        var revision by remember { mutableLongStateOf(0) }
-        val renderer = remember { MpvRenderer(session, host) { revision++ } }
-        val presented = remember { AtomicBoolean(false) }
-        val lastDrawn = remember { AtomicLong(0) }
-        val lastDropped = remember { AtomicLong(0) }
-        val scope = rememberCoroutineScope()
-        var opened by remember { mutableStateOf(false) }
-        var subtitleTouched by remember { mutableStateOf(false) }
-        var subtitleJob by remember { mutableStateOf<Job?>(null) }
-        val providerIds = remember { mutableStateMapOf<String, Int>() }
-        val subtitleDirectory = subtitleCacheDirectory()
-        val subtitleFiles = remember { mutableListOf<File>() }
-        val requiredAudio = remember { RequiredAudioSelection(input.requiredAudioIndex) }
-        val transport = remember { PlaybackTransportGate() }
-        val slateDetector = remember { ErrorSlateDetector(input.durationMillis) }
-        val slateWarm = remember { AtomicBoolean(false) }
-        val candidates by input.providerSubtitles.collectAsState()
-        val state by session.state.collectAsState()
-        DisposableEffect(renderer) {
-            renderer.start()
-            onDispose {
-                input.stats.stalled(false)
-                renderer.close()
-                subtitleFiles.forEach { it.delete() }
-            }
-        }
-        fun present(positionMillis: Long, atNanos: Long) {
-            if (presented.compareAndSet(false, true)) scope.launch {
-                latestObserve(input.mediaProgress(positionMillis, session.state.value.durationMs))
-                latestObserve(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, atNanos, exact = false, statesEnd = session.state.value.statesEnd))
-            }
-        }
-        fun undecodable(source: MpvState) = (source.picture == MpvPicture.Undecodable).also { if (it) latestObserve(PlayerFact.Undecodable) }
+        val stage = LocalMpvStage.current
         val cover = rememberCaptionCover()
-        val look by rememberUpdatedState(LocalCaptionLook.current ?: captionLook(input.preferences))
-        Canvas(modifier.then(cover.modifier).onSizeChanged { renderer.desiredWidth = it.width; renderer.desiredHeight = it.height; host.redraw() }) {
-            revision // A native update invalidates this draw, independently of progress polling.
-            drawIntoCanvas { target ->
-                renderer.image?.let { image ->
-                    target.nativeCanvas.drawImageRect(image, Rect.makeWH(size.width, size.height))
-                    val frame = renderer.generation
-                    if (frame > 0 && lastDrawn.getAndSet(frame) != frame) {
-                        val now = System.nanoTime()
-                        org.viptv.app.DesktopTorrentFrames.presented(renderer.framePositionMs, now)
-                        renderer.drawn()
-                        present(renderer.framePositionMs, now)
-                    }
-                }
+        val look = LocalCaptionLook.current ?: captionLook(input.preferences)
+        val viewer = remember { MpvViewer(host, paused, fill, look, cover, observe, commands) }
+        viewer.paused = paused; viewer.fill = fill; viewer.look = look; viewer.cover = cover; viewer.observe = observe; viewer.commands = commands
+        val playback = remember { runCatching { stage?.playback(input, viewer) ?: MpvPlayback(input, host.session(input), viewer) }.getOrNull() }
+        if (playback == null) {
+            LaunchedEffect(Unit) { reportNativePlaybackFailure("mpv_initialization_failed"); viewer.observe(PlayerFact.Failed) }
+        } else {
+            DisposableEffect(playback) {
+                playback.attach(viewer)
+                stage?.attach(playback)
+                onDispose { playback.leave(viewer); stage?.settle(playback) }
             }
-            // The first scaled sample costs a one-time Skia setup; spend it on the opening frame, not at 2 s.
-            if (!slateWarm.get() && renderer.generation > 0 && slateWarm.compareAndSet(false, true)) renderer.graySample()
-            val position = renderer.framePositionMs
-            if (state.status == "Playing" && slateDetector.due(position, state.durationMs)) renderer.graySample()?.let { sample ->
-                val value = session.state.value
-                if (slateDetector.take(position, value.durationMs, sample, slateLowBitrate(value.bitrate, value.width, value.height))) {
-                    input.diagnostics?.invoke("error_slate=probable position_ms=$position bitrate=${value.bitrate} size=${value.width}x${value.height}")
-                    scope.launch { latestObserve(PlayerFact.ProbableErrorSlate) }
+            if (stage == null) MpvPlaybackEffects(playback) { null }
+            MpvPicture(playback, viewer, modifier, stage?.drawn)
+        }
+    }
+}
+
+@Composable
+private fun MpvPicture(playback: MpvPlayback, viewer: MpvViewer, modifier: Modifier, drawn: ((java.awt.Window?, Long, Long) -> Unit)?) {
+    val renderer = playback.renderer
+    val input = playback.input
+    val session = playback.session
+    Canvas(modifier.then(viewer.cover.modifier).onSizeChanged { viewer.size = it; playback.resize() }) {
+        playback.revision // A native update invalidates this draw, independently of progress polling.
+        drawIntoCanvas { target ->
+            renderer.image?.let { image ->
+                val (part, place) = playback.placement(viewer, image.width.toFloat(), image.height.toFloat(), size.width, size.height)
+                target.nativeCanvas.drawImageRect(image, part, place)
+                val frame = renderer.generation
+                if (frame > 0) { viewer.shown = true; drawn?.invoke(viewer.host.window, frame, System.nanoTime()) }
+                if (frame > 0 && playback.lastDrawn.getAndSet(frame) != frame) {
+                    val now = System.nanoTime()
+                    org.viptv.app.DesktopTorrentFrames.presented(renderer.framePositionMs, now)
+                    renderer.drawn()
+                    playback.present(renderer.framePositionMs, now)
                 }
             }
         }
-        LaunchedEffect(session) {
+        // The first scaled sample costs a one-time Skia setup; spend it on the opening frame, not at 2 s.
+        if (!playback.slateWarm.get() && renderer.generation > 0 && playback.slateWarm.compareAndSet(false, true)) renderer.graySample()
+        val position = renderer.framePositionMs
+        val value = session.state.value
+        if (value.status == "Playing" && playback.slateDetector.due(position, value.durationMs)) renderer.graySample()?.let { sample ->
+            if (playback.slateDetector.take(position, value.durationMs, sample, slateLowBitrate(value.bitrate, value.width, value.height))) {
+                input.diagnostics?.invoke("error_slate=probable position_ms=$position bitrate=${value.bitrate} size=${value.width}x${value.height}")
+                playback.scope?.launch { playback.tell(PlayerFact.ProbableErrorSlate) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MpvPlaybackEffects(playback: MpvPlayback, wantsPause: (PlaybackInput) -> Boolean?) {
+    val input = playback.input
+    val session = playback.session
+    val renderer = playback.renderer
+    val viewer = playback.viewer
+    val paused = viewer.paused
+    val fill = viewer.fill
+    val commands = viewer.commands
+    val lastDropped = remember { AtomicLong(0) }
+    val scope = rememberCoroutineScope()
+    remember { playback.scope = scope }
+    var opened by remember { mutableStateOf(false) }
+    var subtitleTouched by remember { mutableStateOf(false) }
+    var subtitleJob by remember { mutableStateOf<Job?>(null) }
+    val providerIds = remember { mutableStateMapOf<String, Int>() }
+    val subtitleDirectory = subtitleCacheDirectory()
+    val requiredAudio = remember { RequiredAudioSelection(input.requiredAudioIndex) }
+    val transport = remember { PlaybackTransportGate() }
+    val candidates by input.providerSubtitles.collectAsState()
+    val state by session.state.collectAsState()
+    fun undecodable(source: MpvState) = (source.picture == MpvPicture.Undecodable).also { if (it) playback.tell(PlayerFact.Undecodable) }
+    LaunchedEffect(session) {
+        try {
+            session.open(input)
+            if (undecodable(session.state.value)) return@LaunchedEffect
+            when (val choice = requiredAudio.choose(session.state.value.audio.map { AudioCandidate(it.id) }, tracksKnown = true)) {
+                is RequiredAudioChoice.Select -> {
+                    session.property("aid", choice.id.toString())
+                    check(session.selectedAudio() == choice.id)
+                }
+                RequiredAudioChoice.Unavailable -> error("Required audio unavailable")
+                RequiredAudioChoice.Unchanged -> Unit
+            }
+            opened = true
+            transport.request(playback.viewer.paused, session.state.value.status)
+            session.toneMapHdrSource()
+            session.property("pause", if (playback.viewer.paused) "yes" else "no")
+            // mpv names a width as soon as it has the header and draws black until it has decoded up to the place.
+            val start = session.state.first { it.atPlace }
+            if (undecodable(start)) return@LaunchedEffect
+            renderer.authorizePresentation()
+            if (start.picture == MpvPicture.None) playback.present(start.positionMs, System.nanoTime())
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) { reportNativePlaybackFailure(playbackFailureSummary(input, "mpv_open_failed", error.message ?: "Media could not be opened")); playback.tell(PlayerFact.Failed) }
+    }
+    LaunchedEffect(paused) {
+        if (!opened) return@LaunchedEffect
+        try {
+            transport.request(paused, state.status)
+            session.property("pause", if (paused) "yes" else "no")
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) { input.controlFailed(PlaybackControl.PlayPause, error.controlCause(), playback::tell) }
+    }
+    LaunchedEffect(session) { input.offsets.supports(audio = true, subtitles = true) }
+    LaunchedEffect(opened, session) {
+        if (!opened) return@LaunchedEffect
+        input.offsets.audioRequests.collect { request ->
             try {
-                session.open(input)
-                if (undecodable(session.state.value)) return@LaunchedEffect
-                when (val choice = requiredAudio.choose(session.state.value.audio.map { AudioCandidate(it.id) }, tracksKnown = true)) {
-                    is RequiredAudioChoice.Select -> {
-                        session.property("aid", choice.id.toString())
-                        check(session.selectedAudio() == choice.id)
-                    }
-                    RequiredAudioChoice.Unavailable -> error("Required audio unavailable")
-                    RequiredAudioChoice.Unchanged -> Unit
-                }
-                opened = true
-                transport.request(latestPaused, session.state.value.status)
-                session.toneMapHdrSource()
-                session.property("pause", if (latestPaused) "yes" else "no")
-                // mpv names a width as soon as it has the header and draws black until it has decoded up to the place.
-                val start = session.state.first { it.atPlace }
-                if (undecodable(start)) return@LaunchedEffect
-                renderer.authorizePresentation()
-                if (start.picture == MpvPicture.None) present(start.positionMs, System.nanoTime())
+                session.property("audio-delay", (request.timing / 1_000_000.0).toString())
+                input.offsets.audioRendered(request)
             } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { reportNativePlaybackFailure(playbackFailureSummary(input, "mpv_open_failed", error.message ?: "Media could not be opened")); latestObserve(PlayerFact.Failed) }
+            catch (_: Exception) { input.offsets.audioRefused(request) }
         }
-        LaunchedEffect(paused) {
-            if (!opened) return@LaunchedEffect
+    }
+    LaunchedEffect(opened, session) {
+        if (!opened) return@LaunchedEffect
+        var first = true
+        input.subtitleSync.requests.collectLatest { request ->
             try {
-                transport.request(paused, state.status)
-                session.property("pause", if (paused) "yes" else "no")
+                val offset = request.timing.manualUs ?: 0L
+                val repaint = !first || offset != 0L
+                first = false
+                if (repaint) renderer.subtitleDelay(offset) else session.subtitleDelay(offset)
+                input.subtitleSync.rendered(request, input.mediaProgress(session.state.value.positionMs, null).positionMillis * 1000)
             } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { input.controlFailed(PlaybackControl.PlayPause, error.controlCause(), latestObserve) }
+            catch (_: Exception) { input.subtitleSync.refused(request) }
         }
-        LaunchedEffect(session) { input.offsets.supports(audio = true, subtitles = true) }
-        LaunchedEffect(opened, session) {
-            if (!opened) return@LaunchedEffect
-            input.offsets.audioRequests.collect { request ->
-                try {
-                    session.property("audio-delay", (request.timing / 1_000_000.0).toString())
-                    input.offsets.audioRendered(request)
-                } catch (error: CancellationException) { throw error }
-                catch (_: Exception) { input.offsets.audioRefused(request) }
+    }
+    LaunchedEffect(opened, session) {
+        if (!opened) return@LaunchedEffect
+        var applied = mpvCaptionOptions(captionLook(input.preferences))
+        snapshotFlow { playback.viewer.let { mpvCaptionOptions(it.look, it.cover.covered) } }.collect { options ->
+            val changed = options.filter { (name, value) -> applied[name] != value }
+            applied = options
+            for ((name, value) in changed) try { session.property(name, value) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) { input.controlFailed(PlaybackControl.SubtitleStyle, error.controlCause(), playback::tell) }
+        }
+    }
+    var fillSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(opened, fill) {
+        if (!opened) return@LaunchedEffect
+        try {
+            session.property("panscan", if (fill) "1.0" else "0.0")
+            fillSettled = true
+        } catch (error: CancellationException) { throw error }
+        // The panscan at open is the default, not a viewer command: only a later change is theirs to see.
+        catch (error: Exception) { input.controlFailed(PlaybackControl.Fill, error.controlCause(), if (fillSettled) playback::tell else null) }
+    }
+    suspend fun attach(candidate: SubtitleCandidate, restore: Long? = null): Int {
+        providerIds[candidate.id]?.let { return it }
+        val original = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(candidate.id, restore) } ?: error("Subtitle load timed out")
+        val content = shiftSubtitleBytes(original, input.timelineOffsetMillis)
+        var temporary: File? = null
+        val file = try {
+            withContext(Dispatchers.IO) {
+                val header = content.take(128).toByteArray().decodeToString().trimStart('\uFEFF', ' ', '\r', '\n')
+                val suffix = when { header.startsWith("WEBVTT") -> ".vtt"; header.startsWith("[Script Info]") -> ".ass"; else -> ".srt" }
+                File.createTempFile("viptv-subtitle-", suffix, subtitleDirectory).also { temporary = it; it.writeBytes(content) }
             }
+        } catch (error: Throwable) {
+            withContext(NonCancellable + Dispatchers.IO) { temporary?.delete() }
+            throw error
         }
-        LaunchedEffect(opened, session) {
-            if (!opened) return@LaunchedEffect
-            var first = true
-            input.subtitleSync.requests.collectLatest { request ->
-                try {
-                    val offset = request.timing.manualUs ?: 0L
-                    val repaint = !first || offset != 0L
-                    first = false
-                    if (repaint) renderer.subtitleDelay(offset) else session.subtitleDelay(offset)
-                    input.subtitleSync.rendered(request, input.mediaProgress(session.state.value.positionMs, null).positionMillis * 1000)
-                } catch (error: CancellationException) { throw error }
-                catch (_: Exception) { input.subtitleSync.refused(request) }
-            }
-        }
-        LaunchedEffect(opened, session) {
-            if (!opened) return@LaunchedEffect
-            var applied = mpvCaptionOptions(captionLook(input.preferences))
-            snapshotFlow { mpvCaptionOptions(look, cover.covered) }.collect { options ->
-                val changed = options.filter { (name, value) -> applied[name] != value }
-                applied = options
-                for ((name, value) in changed) try { session.property(name, value) }
-                catch (error: CancellationException) { throw error }
-                catch (error: Exception) { input.controlFailed(PlaybackControl.SubtitleStyle, error.controlCause(), latestObserve) }
-            }
-        }
-        var fillSettled by remember { mutableStateOf(false) }
-        LaunchedEffect(opened, fill) {
-            if (!opened) return@LaunchedEffect
-            try {
-                session.property("panscan", if (fill) "1.0" else "0.0")
-                fillSettled = true
-            } catch (error: CancellationException) { throw error }
-            // The panscan at open is the default, not a viewer command: only a later change is theirs to see.
-            catch (error: Exception) { input.controlFailed(PlaybackControl.Fill, error.controlCause(), if (fillSettled) latestObserve else null) }
-        }
-        suspend fun attach(candidate: SubtitleCandidate, restore: Long? = null): Int {
-            providerIds[candidate.id]?.let { return it }
-            val original = withTimeoutOrNull(8_000) { input.loadProviderSubtitle(candidate.id, restore) } ?: error("Subtitle load timed out")
-            val content = shiftSubtitleBytes(original, input.timelineOffsetMillis)
-            var temporary: File? = null
-            val file = try {
-                withContext(Dispatchers.IO) {
-                    val header = content.take(128).toByteArray().decodeToString().trimStart('\uFEFF', ' ', '\r', '\n')
-                    val suffix = when { header.startsWith("WEBVTT") -> ".vtt"; header.startsWith("[Script Info]") -> ".ass"; else -> ".srt" }
-                    File.createTempFile("viptv-subtitle-", suffix, subtitleDirectory).also { temporary = it; it.writeBytes(content) }
-                }
-            } catch (error: Throwable) {
-                withContext(NonCancellable + Dispatchers.IO) { temporary?.delete() }
-                throw error
-            }
-            // mpv may read asynchronously after sub-add: retain until this session closes.
-            subtitleFiles.add(file)
-            currentCoroutineContext().ensureActive()
-            val digest = withContext(Dispatchers.Default) { MessageDigest.getInstance("SHA-256").digest(original).toHexString() }
-            val before = session.state.value.subtitles.map { it.id }.toSet()
-            session.command("sub-add", file.absolutePath, "cached", candidate.label, candidate.language ?: "")
-            val id = withTimeoutOrNull(5_000) {
-                while (true) {
-                    session.state.value.subtitles.firstOrNull { it.id !in before }?.let { return@withTimeoutOrNull it.id }
-                    delay(25)
-                }
-                @Suppress("UNREACHABLE_CODE") 0
-            } ?: error("Subtitle renderer could not open the track")
-            input.identifyProviderTiming(candidate.id, digest)
-            providerIds[candidate.id] = id
-            return id
-        }
-        fun selectSubtitle(candidate: SubtitleCandidate?, id: Int?, chosen: Boolean = false, restore: Long? = null) {
-            val previous = subtitleJob
-            previous?.cancel()
-            subtitleJob = scope.launch {
-                try {
-                    previous?.join(); ensureActive()
-                    if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
-                    val target = candidate?.let { attach(it, restore) } ?: id
-                    ensureActive()
-                    if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
-                    if (chosen && candidate == null && target != null && !input.live && latestPaused) {
-                        renderer.selectPausedSubtitle(target)
-                    } else session.property("sid", target?.toString() ?: "no")
-                } catch (error: CancellationException) { throw error }
-                catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) latestObserve else null) }
-            }
-        }
-        LaunchedEffect(commands, session) {
-            commands.collect { command ->
-                val remoteSeek = input.remoteSeek
-                if (command is PlayerCommand.Seek && remoteSeek != null) { slateDetector.reset(); remoteSeek(command.positionMillis) }
-                else if (opened) try {
-                    when (command) {
-                        is PlayerCommand.Seek -> {
-                            slateDetector.reset()
-                            input.subtitleSync.discontinuity()
-                            input.diagnostics?.invoke("seek_requested target_ms=${command.positionMillis} opened=$opened")
-                            session.command("seek", (command.positionMillis.coerceAtLeast(0) / 1000.0).toString(), "absolute+exact")
-                        }
-                        is PlayerCommand.Volume -> session.property("volume", (command.value.coerceIn(0f, 1f) * 100).toString())
-                        is PlayerCommand.Speed -> session.property("speed", command.value.coerceIn(.25, 2.0).toString())
-                        is PlayerCommand.SelectTrack -> if (command.kind == PlaybackTrackKind.Audio) {
-                            requiredAudio.userSelected()
-                            session.property("aid", command.id?.toString() ?: "no")
-                        } else {
-                            subtitleTouched = true
-                            val provider = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
-                            selectSubtitle(provider, command.id?.takeIf { it >= 0 }, chosen = true, restore = command.providerRestore)
-                        }
-                    }
-                } catch (error: CancellationException) { throw error }
-                catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(latestObserve)) }
-            }
-        }
-        val embeddedSubtitles = state.subtitles.filterNot { it.id in providerIds.values }
-        val embeddedSubtitleKey = embeddedSubtitles.map { listOf(it.id, it.language, it.name, it.forced, it.default) }
-        val automatic by input.automaticSubtitles.collectAsState()
-        LaunchedEffect(candidates, opened, subtitleTouched, state.audio, embeddedSubtitleKey, automatic) {
-            if (!opened || subtitleTouched) return@LaunchedEffect
-            val selected = state.subtitles.firstOrNull { it.selected }
-            when (val decision = desktopAutoSubtitleDecision(
-                preferences = automatic,
-                audio = state.audio,
-                embeddedSubtitles = embeddedSubtitles,
-                selectedSubtitle = selected,
-                providerCandidates = candidates,
-            )) {
-                DesktopAutoSubtitle.Keep -> Unit
-                DesktopAutoSubtitle.Off -> selectSubtitle(null, null)
-                DesktopAutoSubtitle.Auto -> session.property("sid", "auto")
-                is DesktopAutoSubtitle.Embedded -> selectSubtitle(null, decision.id)
-                is DesktopAutoSubtitle.Provider -> selectSubtitle(decision.candidate, null)
-            }
-        }
-        val selectedProvider = providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key
-        LaunchedEffect(state.error) {
-            if (state.error == MPV_SOURCE_CUT) reportNativePlaybackFailure(playbackFailureSummary(input, SOURCE_CUT, "The source stopped before its end"))
-        }
-        LaunchedEffect(state, candidates, embeddedSubtitles, selectedProvider) {
-            if (opened) state.readToMs?.let(input::mediaRead)
-            if (opened) latestObserve(input.mediaProgress(state.positionMs, state.durationMs))
-            if (state.error == MPV_SOURCE_CUT) input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
-            if (state.error != null) latestObserve(PlayerFact.Failed)
-            else if (opened && transport.accept(state.status)) latestObserve(PlayerFact.Status(state.status))
-            if (opened) state.work()?.let(latestObserve)
-            if (opened) state.startupFill?.let { latestObserve(PlayerFact.Startup(it)) }
-            if (opened) state.reportStats(input.stats, presented.get(), lastDropped)
-            latestObserve(PlayerFact.Properties(state.volume, state.speed, state.subtitleScale))
-            val tracks = PlaybackTracks(state.audio, embeddedSubtitles + input.providerTracks(selectedProvider))
-            if (opened) input.reportTimingTracks(tracks)
-            latestObserve(PlayerFact.Tracks(tracks))
-        }
-        LaunchedEffect(session) {
+        // mpv may read asynchronously after sub-add: retain until this session closes.
+        playback.subtitleFiles.add(file)
+        currentCoroutineContext().ensureActive()
+        val digest = withContext(Dispatchers.Default) { MessageDigest.getInstance("SHA-256").digest(original).toHexString() }
+        val before = session.state.value.subtitles.map { it.id }.toSet()
+        session.command("sub-add", file.absolutePath, "cached", candidate.label, candidate.language ?: "")
+        val id = withTimeoutOrNull(5_000) {
             while (true) {
-                delay(2_000)
-                val value = session.state.value
-                input.diagnostics?.invoke("path=${renderer.path} gl=${renderer.glStatus} tone_map=${if (session.toneMapped) "on" else "off"} drawn=${lastDrawn.get()} source_fps=${value.sourceFps} dropped=${value.dropped} hw=${value.hwdec} buffering=${value.buffering} position_ms=${value.positionMs} video=${value.videoCodec} audio=${value.audioCodec} audio_output=${value.audioOutputChannels}")
+                session.state.value.subtitles.firstOrNull { it.id !in before }?.let { return@withTimeoutOrNull it.id }
+                delay(25)
             }
+            @Suppress("UNREACHABLE_CODE") 0
+        } ?: error("Subtitle renderer could not open the track")
+        input.identifyProviderTiming(candidate.id, digest)
+        providerIds[candidate.id] = id
+        return id
+    }
+    fun selectSubtitle(candidate: SubtitleCandidate?, id: Int?, chosen: Boolean = false, restore: Long? = null) {
+        val previous = subtitleJob
+        previous?.cancel()
+        subtitleJob = scope.launch {
+            try {
+                previous?.join(); ensureActive()
+                if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
+                val target = candidate?.let { attach(it, restore) } ?: id
+                ensureActive()
+                if (!input.permitsProviderRestore(restore, candidate?.id)) return@launch
+                if (chosen && candidate == null && target != null && !input.live && playback.viewer.paused) {
+                    renderer.selectPausedSubtitle(target)
+                } else session.property("sid", target?.toString() ?: "no")
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) playback::tell else null) }
         }
+    }
+    LaunchedEffect(commands, session) {
+        commands.collect { command ->
+            val remoteSeek = input.remoteSeek
+            if (command is PlayerCommand.Seek && remoteSeek != null) { playback.slateDetector.reset(); remoteSeek(command.positionMillis) }
+            else if (opened) try {
+                when (command) {
+                    is PlayerCommand.Seek -> {
+                        playback.slateDetector.reset()
+                        input.subtitleSync.discontinuity()
+                        input.diagnostics?.invoke("seek_requested target_ms=${command.positionMillis} opened=$opened")
+                        session.command("seek", (command.positionMillis.coerceAtLeast(0) / 1000.0).toString(), "absolute+exact")
+                    }
+                    is PlayerCommand.Volume -> session.property("volume", (command.value.coerceIn(0f, 1f) * 100).toString())
+                    is PlayerCommand.Speed -> session.property("speed", command.value.coerceIn(.25, 2.0).toString())
+                    is PlayerCommand.SelectTrack -> if (command.kind == PlaybackTrackKind.Audio) {
+                        requiredAudio.userSelected()
+                        session.property("aid", command.id?.toString() ?: "no")
+                    } else {
+                        subtitleTouched = true
+                        val provider = command.id?.takeIf { it < 0 }?.let { requireNotNull(input.providerSubtitle(it)) }
+                        selectSubtitle(provider, command.id?.takeIf { it >= 0 }, chosen = true, restore = command.providerRestore)
+                    }
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(playback::tell)) }
+        }
+    }
+    val embeddedSubtitles = state.subtitles.filterNot { it.id in providerIds.values }
+    val embeddedSubtitleKey = embeddedSubtitles.map { listOf(it.id, it.language, it.name, it.forced, it.default) }
+    val automatic by input.automaticSubtitles.collectAsState()
+    LaunchedEffect(candidates, opened, subtitleTouched, state.audio, embeddedSubtitleKey, automatic) {
+        if (!opened || subtitleTouched) return@LaunchedEffect
+        val selected = state.subtitles.firstOrNull { it.selected }
+        when (val decision = desktopAutoSubtitleDecision(
+            preferences = automatic,
+            audio = state.audio,
+            embeddedSubtitles = embeddedSubtitles,
+            selectedSubtitle = selected,
+            providerCandidates = candidates,
+        )) {
+            DesktopAutoSubtitle.Keep -> Unit
+            DesktopAutoSubtitle.Off -> selectSubtitle(null, null)
+            DesktopAutoSubtitle.Auto -> session.property("sid", "auto")
+            is DesktopAutoSubtitle.Embedded -> selectSubtitle(null, decision.id)
+            is DesktopAutoSubtitle.Provider -> selectSubtitle(decision.candidate, null)
+        }
+    }
+    val selectedProvider = providerIds.entries.firstOrNull { (_, id) -> state.subtitles.any { it.id == id && it.selected } }?.key
+    LaunchedEffect(state.error) {
+        if (state.error == MPV_SOURCE_CUT) reportNativePlaybackFailure(playbackFailureSummary(input, SOURCE_CUT, "The source stopped before its end"))
+    }
+    LaunchedEffect(state, candidates, embeddedSubtitles, selectedProvider, viewer) {
+        if (opened) state.readToMs?.let(input::mediaRead)
+        if (opened) playback.tell(input.mediaProgress(state.positionMs, state.durationMs))
+        if (state.error == MPV_SOURCE_CUT) input.failureDetail = PlaybackErrorDetail(SOURCE_CUT)
+        if (state.error != null) playback.tell(PlayerFact.Failed)
+        else if (opened && transport.accept(state.status, wantsPause(input))) playback.tell(PlayerFact.Status(state.status))
+        if (opened) state.work()?.let(playback::tell)
+        if (opened) state.startupFill?.let { playback.tell(PlayerFact.Startup(it)) }
+        if (opened) state.reportStats(input.stats, playback.presented.get(), lastDropped)
+        playback.tell(PlayerFact.Properties(state.volume, state.speed, state.subtitleScale))
+        val tracks = PlaybackTracks(state.audio, embeddedSubtitles + input.providerTracks(selectedProvider))
+        if (opened) input.reportTimingTracks(tracks)
+        playback.tell(PlayerFact.Tracks(tracks))
+    }
+    LaunchedEffect(session) {
+        while (true) {
+            delay(2_000)
+            val value = session.state.value
+            input.diagnostics?.invoke("path=${renderer.path} gl=${renderer.glStatus} tone_map=${if (session.toneMapped) "on" else "off"} drawn=${playback.lastDrawn.get()} source_fps=${value.sourceFps} dropped=${value.dropped} hw=${value.hwdec} buffering=${value.buffering} position_ms=${value.positionMs} video=${value.videoCodec} audio=${value.audioCodec} audio_output=${value.audioOutputChannels}")
         }
     }
 }

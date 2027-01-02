@@ -22,10 +22,13 @@ internal data class MpvState(
     val cacheAheadMs: Long? = null, val cacheBytesPerSecond: Long? = null, val audioCodec: String? = null,
     val videoCodec: String? = null, val audioOutputChannels: String? = null, val readToMs: Long? = null,
     val atPlace: Boolean = false, val picture: MpvPicture = MpvPicture.None, val decodedToMs: Long? = null, val fed: Boolean = false,
-    val statesEnd: Boolean = false,
+    val statesEnd: Boolean = false, val aspect: Double? = null,
 ) {
     fun work(): PlayerFact.Working? = if (status == "Buffering") PlayerFact.Working(readToMs ?: 0, decodedToMs, fed) else null
 }
+
+internal fun mpvAspect(aspect: Double?, rotation: Double?): Double? =
+    aspect?.takeIf { it > 0 }?.let { if (rotation?.toInt()?.mod(180) == 90) 1 / it else it }
 
 internal fun mpvSubtitlesOn(audio: List<PlaybackTrack>, preferences: ProfilePreferences): Boolean =
     subtitleModeEnabled(preferences.subtitleMode, preferences.preferred_audio_language, audio.firstOrNull { it.selected }?.language)
@@ -187,7 +190,8 @@ internal class MpvSession(input: PlaybackInput) {
             atPlace, mpvPicture(tracks, videoOff = text("options/vid") == "no"),
             reading?.get("reader-pts")?.jsonPrimitive?.doubleOrNull?.let { (it * 1000).toLong() },
             readWhole || (ahead ?: 0) >= PLAYBACK_FED_MILLIS,
-            statesEnd = sourceEnd.sized && (known != null || text("file-format") != "hls") || known != null && !readWhole)
+            statesEnd = sourceEnd.sized && (known != null || text("file-format") != "hls") || known != null && !readWhole,
+            aspect = mpvAspect(number("video-params/aspect"), number("video-params/rotate")))
     }
     suspend fun command(vararg args: String) = withContext(dispatcher) {
         check(!closing.get()); require(args.none { '\u0000' in it })

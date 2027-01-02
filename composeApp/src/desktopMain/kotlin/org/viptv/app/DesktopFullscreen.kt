@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
+import kotlinx.coroutines.delay
 
 internal typealias FloatingBounds = Pair<DpSize, DpOffset>
 
@@ -79,3 +80,8 @@ internal class DesktopWindowPlacement(private val window: WindowState = WindowSt
         }
     }
 }
+
+private const val MacFullscreenLeaveMillis = 800L
+private const val FullscreenLeaveMillis = 150L
+
+internal suspend fun awaitRestingWindow(mac: Boolean) = delay(if (mac) MacFullscreenLeaveMillis else FullscreenLeaveMillis)

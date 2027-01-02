@@ -69,9 +69,12 @@ internal actual fun PlayerMediaSession(
     }
 }
 
+private val macMediaSession = SharedMediaSession { MacMediaSession() }
+private val linuxMediaSession = SharedMediaSession { SystemMediaSession { MprisControls(it) } }
+
 private fun desktopMediaSession(window: Window?): DesktopMediaSession? = when {
-    macMediaSessionAvailable() -> MacMediaSession()
-    Platform.isLinux() -> SystemMediaSession { MprisControls(it) }
+    macMediaSessionAvailable() -> macMediaSession.join()
+    Platform.isLinux() -> linuxMediaSession.join()
     Platform.isWindows() && window is ComposeWindow ->
         SystemMediaSession(refreshMillis = SmtcTimelineRefreshMillis) { SmtcControls(it, window.windowHandle) }
     else -> null

@@ -185,7 +185,7 @@ internal fun LivePlayerBanner(
 }
 
 @Composable
-private fun LiveIndicatorPill() {
+internal fun LiveIndicatorPill() {
     Row(
         Modifier
             .clip(RoundedCornerShape(6.dp))

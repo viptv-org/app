@@ -33,7 +33,8 @@ import org.viptv.engine.wire.SourceCandidate
 internal fun PlayerRoute(state: ApplicationState, controller: ApplicationController, television: Boolean,
     phone: Boolean, browser: Boolean, backChanged: ((() -> Unit)?) -> Unit,
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
-    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, surface: PlaybackSurface = DevicePlaybackSurface) {
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, surface: PlaybackSurface = DevicePlaybackSurface,
+    mini: MiniPlayer? = null) {
     val session = LocalPlayerSession.current
     val playing = state.playingTitle()
     val nextPlayable = controller.nextEpisodePlayable(playing.next)
@@ -63,10 +64,10 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         { window -> LiveRoute(state, controller, true, LiveGuidePlayer(playing.id, window, resume = { guideOpen = false },
             tune = { id -> controller.chooseLiveChannel(id); guideOpen = false })) }
     }
-    val liveFavourite = if (television && !guideOpen) state.tvLiveFavourite(current.input) { input ->
+    val liveFavourite = if ((television || mini != null) && !guideOpen) state.tvLiveFavourite(current.input) { input ->
         if (!guideOpen) controller.togglePlayingFavorite(input)
     } else null
-    LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
+    LiveSurfOverlay(surf.takeUnless { guide != null || mini != null }, state.liveGuides, controller::loadLiveSurfGuides,
         showBanner = !phone && (television || !nonTvControlsVisible)) {
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, playing, fallback, current, preferences, devicePlayback, surf,
             observe = if (session == null) ({ fact -> controller.observePlaybackFor(current.input, fact) }) else ({}),
@@ -74,7 +75,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
             close = if (guideable && !guideOpen && !state.liveReconnecting && state.playbackFailure == null && state.startup == null && current.input != null) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
-            openGuide = if (guideable) ({ guideOpen = true }) else null, nextPlayable = nextPlayable, surface = surface, liveFavourite = liveFavourite)
+            openGuide = if (guideable) ({ guideOpen = true }) else null, nextPlayable = nextPlayable, surface = surface, liveFavourite = liveFavourite, mini = mini)
     }
 }
 
@@ -87,7 +88,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     controlsVisibleChanged: (Boolean) -> Unit,
     close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?,
     pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, nextPlayable: Boolean = true, surface: PlaybackSurface,
-    liveFavourite: TvLiveFavourite?) {
+    liveFavourite: TvLiveFavourite?, mini: MiniPlayer?) {
     val detail = state.detail
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
@@ -162,7 +163,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             close = closeSources, retry = if (episodeSources != null) controller::cancelEpisodeSwitch else controller::retryPlayerSources,
             manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) },
         mediaCard = state.sourceTitle, surface = surface,
-        localFailure = localFailure, neverPlayed = state.presentation == null, failurePositionMillis = state.openFailure?.positionMillis.takeIf { localFailure })
+        localFailure = localFailure, neverPlayed = state.presentation == null, failurePositionMillis = state.openFailure?.positionMillis.takeIf { localFailure },
+        pictureInPictureEnabled = browser || state.presentation != null && state.playbackFailure == null && state.openingSource == null && state.startup == null, mini = mini)
     }
 }
 

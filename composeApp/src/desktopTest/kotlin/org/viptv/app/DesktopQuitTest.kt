@@ -71,7 +71,7 @@ class DesktopQuitTest {
     private fun graceful(controller: ApplicationController, timeoutMillis: Long = 3_000, installTimeoutMillis: Long = 5_000,
         windowClose: () -> WindowClose = { WindowClose.Exit }, awaitInstall: suspend () -> Unit = {}, hide: () -> Unit = {},
         exit: () -> Unit) =
-        DesktopGracefulExit(controller, scope, timeoutMillis, installTimeoutMillis, windowClose, awaitInstall, hide, exit)
+        DesktopGracefulExit({ listOf(controller) }, scope, timeoutMillis, installTimeoutMillis, windowClose, awaitInstall, hide, exit)
 
     @Test fun quitHandlerAnswersTheNativeQuitAfterTheGracefulClose() = runBlocking {
         val events = EngineRequests<String>()
@@ -189,7 +189,7 @@ class DesktopQuitTest {
         failedScope.cancel()
         val exited = CompletableDeferred<Unit>()
         var hidden = 0
-        val exit = DesktopGracefulExit(ApplicationController(failedScope, Store()), failedScope, 3_000,
+        val exit = DesktopGracefulExit({ listOf(ApplicationController(failedScope, Store())) }, failedScope, 3_000,
             hide = { hidden++ }, exit = { exited.complete(Unit) })
         exit.requestClose()
         withTimeout(WAIT_TIMEOUT) { exited.await() }

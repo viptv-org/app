@@ -42,6 +42,7 @@ import org.viptv.app.components.getsFocusBack
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.ProfilePreferences
 import com.composables.icons.lucide.*
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,7 +108,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
     picture: PlayerPicture? = LocalPlayerSession.current?.picture,
     surface: PlaybackSurface = DevicePlaybackSurface,
-    localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null) {
+    localFailure: Boolean = false, neverPlayed: Boolean = true, failurePositionMillis: Long? = null,
+    pictureInPictureEnabled: Boolean = true, mini: MiniPlayer? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     LaunchedEffect(playerNotice?.serial) {
         if (playerNotice == null) return@LaunchedEffect
@@ -154,7 +156,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         placedInput = input
         if (seekTarget == null) position = input.positionMillis + input.timelineOffsetMillis
     }
-    val autoSkip = remember(playbackKey) { SegmentAutoSkip() }
+    val keep = LocalPlayerKeep.current
+    val kept = remember(playbackKey) { (keep ?: PlayerKeep()).of(playbackKey, stillWatching) }
+    val autoSkip = kept.autoSkip
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
@@ -211,10 +215,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var failed by remember(playbackKey, input) { mutableStateOf(false) }
     var undecodable by remember(playbackKey, input) { mutableStateOf(false) }
     val stopped = failed || failure != null
-    var fill by remember(title?.identity) { mutableStateOf(false) }
+    var fill by remember(title?.identity) { (keep ?: PlayerKeep()).fillOf(title?.identity) }
     val toggleFill = { fill = !fill; interaction++; visible = true }
-    val ownUpNext = remember(playbackKey) { UpNext(stillWatching) }
-    val upNext = session?.upNext(playbackKey) ?: ownUpNext
+    val upNext = session?.upNext(playbackKey) ?: kept.upNext
     val ended = upNext.ended
     val episodePicker = LocalEpisodePicker.current
     var episodesOpen by remember(playbackKey) { mutableStateOf(rendering?.returnToEpisodePicker == true || episodePicker.awaitingPresentation) }
@@ -318,9 +321,14 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         }
     }
     DisposableEffect(upNext) {
-        upNext.opened = { showTracks = false; locked = false }
-        upNext.withdrawn = { visible = true; interaction++ }
-        onDispose { upNext.opened = {}; upNext.withdrawn = {} }
+        val opened = { showTracks = false; locked = false }
+        val withdrawn = { visible = true; interaction++; Unit }
+        upNext.opened = opened
+        upNext.withdrawn = withdrawn
+        onDispose {
+            if (upNext.opened === opened) upNext.opened = {}
+            if (upNext.withdrawn === withdrawn) upNext.withdrawn = {}
+        }
     }
     val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
         stopped, nextEpisodeAutoplays(autoplayNext, title, isLive) && nextEpisodePlayable, stillWatchingEpisodes)
@@ -342,7 +350,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         onDispose { PictureInPictureWindow.withdrawNext(nextOffer) }
     }
     LaunchedEffect(showEnded) {
-        if (showEnded) { showTracks = false; locked = false; sync = null }
+        if (showEnded) { showTracks = false; locked = false; sync = null; mini?.ended() }
     }
     LaunchedEffect(stopped) {
         if (stopped) {
@@ -388,9 +396,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         devicePlayback.setVolume(clamped, unmutedVolume)
         send(PlayerCommand.Volume(clamped))
     }
+    var miniVolume by remember { mutableStateOf(false) }
+    var miniVolumeTurn by remember { mutableStateOf(0) }
+    LaunchedEffect(miniVolumeTurn) { if (miniVolume) { frameDelay(miniVolumeShowMillis); miniVolume = false } }
     fun adjustVolume(delta: Float) {
         val next = adjustDesktopVolume(volume, delta)
         if (next != volume) setPlayerVolume(next) else revealControls()
+        if (mini != null) { miniVolume = true; miniVolumeTurn++ }
     }
     fun toggleMute() { setPlayerVolume(toggleMuteVolume(volume, unmutedVolume)) }
     fun chooseSubtitle(id: Int?) {
@@ -400,6 +412,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         pendingSubtitle = selection.takeUnless { it.resolved(tracks) }
         subtitleError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id))
+    }
+    val subtitle = tracks.subtitles.firstOrNull { it.selected }?.id
+    SideEffect { if (subtitle != null) kept.subtitle = subtitle }
+    fun toggleSubtitles() {
+        chooseSubtitle(if (subtitle != null) null else kept.subtitle?.takeIf { id -> tracks.subtitles.any { it.id == id } } ?: tracks.subtitles.firstOrNull()?.id)
     }
     fun retrySubtitle() { subtitleError?.let { chooseSubtitle(it.idOrNull) } }
     fun chooseAudio(id: Int) {
@@ -490,7 +507,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var liveClockMillis by remember(liveNowMillis) { mutableStateOf(liveNowMillis ?: org.viptv.app.features.live.liveClock().nowMillis) }
     LaunchedEffect(isLive, controlsShown, liveNowMillis) {
         if (liveNowMillis != null) { liveClockMillis = liveNowMillis; return@LaunchedEffect }
-        if (!isLive || !controlsShown) return@LaunchedEffect
+        if (!isLive || !controlsShown && mini == null) return@LaunchedEffect
         while (true) { liveClockMillis = org.viptv.app.features.live.liveClock().nowMillis; frameDelay(15_000) }
     }
     LaunchedEffect(controlsShown) {
@@ -575,8 +592,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         }
     }
+    val miniControls = remember { MiniControls() }
     val handleDesktopShortcut: (KeyEvent) -> Boolean = { event ->
-        val surfHandled = if (event.type == KeyEventType.KeyDown && liveSurf != null && !modalOverlayOpen && !locked) {
+        val surfHandled = if (mini != null && returnsToPlayer(event)) { mini.openPlayer(); true } else if (event.type == KeyEventType.KeyDown && liveSurf != null && !modalOverlayOpen && !locked) {
             when (event.key) {
                 Key.ChannelUp, Key.PageUp -> { liveSurf.step(1); true }
                 Key.ChannelDown, Key.PageDown -> { liveSurf.step(-1); true }
@@ -584,7 +602,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 else -> null
             }
         } else null
-        surfHandled ?: when (val action = desktopPlayerShortcut(event, controlsFocused)) {
+        surfHandled ?: when (val action = desktopPlayerShortcut(event, controlsFocused || miniControls.focused)) {
             null -> false
             DesktopPlayerAction.BackOrExitFullscreen -> {
                 if (menuOpen || sourcesOpen) false
@@ -706,13 +724,14 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         pictureElsewhereLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
     val shownBox = rememberShownSubtitleBox(preferences)
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() }),
-        LocalCaptionLook provides preferences?.let(::captionLook)) {
+        LocalCaptionLook provides preferences?.let(::captionLook).let { look ->
+            if (mini == null) look else (look ?: captionLook(ProfilePreferences())).readableAt(with(LocalDensity.current) { playerSizePx.height.toDp() }) }) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (rendering != null && !stopped) {
             rendering.initialVolume = volume
             CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
-                surface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
+                surface(rendering, paused || input == null, fill && mini == null, Modifier.fillMaxSize(), { fact ->
                     if (input === rendering) { applyFact(fact); observe(fact) }
                 }, commands)
             }
@@ -724,7 +743,43 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             if (startup == null && !reconnecting && !showEnded && phonePanel == null && !(elsewhereInHeader && controlsShown))
                 PictureElsewhereLabel(elsewhere, if (elsewhereInHeader) 0.dp else chromeHeight)
         }
-        if (!pictureInPictureWindow) {
+        if (mini != null) {
+            val channel = displayedLiveChannel.takeIf { isLive }
+            val upNextStage = upNext.episode?.takeIf { !stopped }?.let { if (upNext.asking) MiniStage.StillWatching(it, show) else MiniStage.UpNext(it, upNext.countdown) }
+            PlayerOverlayHost(Modifier.fillMaxSize().focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.getsFocusBack().focusable()
+                .onPreviewKeyEvent { event ->
+                    val pressed = event.type == KeyEventType.KeyDown
+                    if (pressed && event.key.cancelsCountdown) upNext.countdown.cancel()
+                    when {
+                        handleDesktopShortcut(event) -> { miniControls.byKey(); true }
+                        pressed && event.key == Key.Tab && !miniControls.focused -> { miniControls.enter(); true }
+                        else -> false
+                    }
+                }) {
+                MiniPlayerOverlay(mini, miniControls, MiniPlayback(
+                    title = channel?.let(::miniChannelTitle) ?: title?.title ?: "Playback",
+                    line = if (isLive) miniProgrammeLine(displayedLivePrograms, liveClockMillis) else miniLine(mediaCard ?: title, position, duration),
+                    live = isLive, paused = paused, positionMillis = position, durationMillis = duration, buffered = buffered, skips = skips, volume = volume,
+                    subtitles = if (tracks.subtitles.isEmpty()) null else pendingSubtitle?.let { it != SubtitleSelection.Off } ?: (subtitle != null),
+                    favourite = tvExtras.liveFavourite,
+                    stage = when {
+                        stopped && fallback == null -> MiniStage.Failed(failureHeadline(isLive, if (undecodable) PlaybackFailure.Undecodable else failure, localFailure && neverPlayed))
+                        stopped || startup != null -> MiniStage.Waiting(covered = true)
+                        upNextStage != null -> upNextStage
+                        reconnecting -> MiniStage.Waiting(covered = false, label = reconnectLabel)
+                        waiting -> MiniStage.Waiting(covered = false)
+                        else -> MiniStage.Picture
+                    },
+                    skip = activeSkip?.left(position), skipped = autoSkip.notice,
+                    notice = if (miniVolume) volumeNotice(volume) else controlError ?: playerNotice?.text ?: shownAudioNotice ?: waitNotice?.takeIf { !paused },
+                ), MiniActions(
+                    toggle = { interaction++; toggle() }, seek = { seek(it) }, seekBy = { seek(position + it) }, volume = { setPlayerVolume(it) },
+                    volumeBy = { adjustVolume(it * DesktopVolumeStep) }, mute = { toggleMute() }, subtitles = { toggleSubtitles() },
+                    previousChannel = previousChannel, nextChannel = nextChannel, skip = { skipSegment(it) }, undo = { undoSkip(it) },
+                    playNext = { playUpNext() }, credits = { dismissPanel() },
+                ))
+            }
+        } else if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
                 .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
                 .then(if (desktopShortcuts) Modifier.focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.getsFocusBack().focusable() else Modifier)
@@ -938,7 +993,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
                                 pictureInPicture = systemWindow?.on ?: pictureInPicture,
                                 togglePictureInPicture = systemWindow?.let { { interaction++; it.toggle() } } ?: togglePictureInPicture,
-                                pictureInPictureEnabled = systemWindow?.enabled ?: true,
+                                pictureInPictureEnabled = systemWindow?.enabled ?: pictureInPictureEnabled,
                                 menuOpenChanged = { menuOpen = it },
                                 toggleMute = { toggleMute() },
                                 live = isLive,
@@ -1045,6 +1100,12 @@ private class PlayerPointerTracker {
 }
 
 private const val FocusRestoreFrames = 30
+private const val miniVolumeShowMillis = 1_500L
+
+private fun volumeNotice(volume: Float) = "Volume ${(volume * 100).roundToInt()}%"
+
+private fun returnsToPlayer(event: KeyEvent): Boolean = event.type == KeyEventType.KeyDown && (event.key == Key.Escape || event.key == Key.F) &&
+    !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed
 
 private enum class PhonePlaybackPanel { Episodes, Next }
 

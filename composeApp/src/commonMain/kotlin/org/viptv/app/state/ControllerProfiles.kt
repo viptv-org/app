@@ -44,6 +44,7 @@ internal class ProfileReturn(val screen: Screen, val home: org.viptv.engine.wire
 }
 
 internal suspend fun ApplicationController.openProfile(id: String, pin: String? = null, leaving: ProfileReturn? = null) {
+    endPlaybackBeside?.invoke()?.join()
     saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
     val device = local

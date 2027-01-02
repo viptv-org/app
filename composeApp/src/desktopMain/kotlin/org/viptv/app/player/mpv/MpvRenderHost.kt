@@ -31,6 +31,7 @@ internal interface MpvRenderHost {
     val window: Window?
     fun session(input: PlaybackInput): MpvSession = MpvSession(input)
     fun add(renderer: MpvRenderer)
+    fun leave(renderer: MpvRenderer)
     fun remove(renderer: MpvRenderer)
     fun skikoGl(): MpvGlAvailability
     fun redraw()
@@ -48,16 +49,14 @@ private class MpvWindowHost(override val window: Window) : MpvRenderHost {
         val original = requireNotNull(target.renderDelegate)
         target.renderDelegate = object : SkikoRenderDelegate {
             override fun onRender(canvas: Canvas, width: Int, height: Int, nanoTime: Long) {
-                while (true) {
-                    val task = cleanup.poll() ?: break
-                    task()
-                }
+                cleanUp()
                 renderers.forEach { it.prepare() }
                 original.onRender(canvas, width, height, nanoTime)
             }
         }
     }
     override fun add(renderer: MpvRenderer) { renderers.add(renderer); redraw() }
+    override fun leave(renderer: MpvRenderer) { renderers.remove(renderer); redraw() }
     override fun remove(renderer: MpvRenderer) {
         renderers.remove(renderer)
         cleanup.add { renderer.destroy() }
@@ -69,6 +68,9 @@ private class MpvWindowHost(override val window: Window) : MpvRenderHost {
         renderers.toList().forEach { it.close() }
         closed = true
         if (cleanup.isNotEmpty()) layer?.renderImmediately()
+        // A window that is going away no longer renders.
+        cleanUp()
         layer = null
     }
+    private fun cleanUp() { while (true) cleanup.poll()?.invoke() ?: break }
 }

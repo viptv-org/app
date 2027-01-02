@@ -51,7 +51,7 @@ internal fun clearMacDesktopHandlers(handlers: MacDesktopHandlers) {
 }
 
 internal class DesktopGracefulExit(
-    private val controller: ApplicationController,
+    private val controllers: () -> List<ApplicationController>,
     private val scope: CoroutineScope,
     private val timeoutMillis: Long,
     private val installTimeoutMillis: Long = 5_000,
@@ -98,7 +98,7 @@ internal class DesktopGracefulExit(
         phase = Phase.Closing
         hide()
         exitScope.launch {
-            try { controller.closeForExit(timeoutMillis, exit) } finally { exitScope.cancel() }
+            try { controllers().closeForExit(timeoutMillis, exit) } finally { exitScope.cancel() }
         }
     }
 }

@@ -54,8 +54,9 @@ internal fun DesktopShell(
     defaultServer: String = "",
     titleBarArea: @Composable (@Composable () -> Unit) -> Unit = { it() },
     remoteEngineFactory: ((String) -> VizioRemoteEngine?)? = null,
+    openPictureInPicture: (() -> Unit)? = null,
 ) {
-    val state by controller.state.collectAsState()
+    val state by controller.state.collectOwnState()
     var menuOpen by remember { mutableStateOf(false) }
     var offlineDismissed by remember { mutableStateOf(false) }
     var remoteOpen by remember { mutableStateOf(false) }
@@ -91,7 +92,7 @@ internal fun DesktopShell(
                         App(localDatabase = localDatabase, desktopChrome = true, desktopMenuOpen = menuOpen, providedController = controller,
                             manageControllerLifecycle = manageControllerLifecycle, entryBackChanged = globalBack.routeBackChanged,
                             defaultServer = defaultServer,
-                            desktopFullscreen = controls.fullscreen, toggleDesktopFullscreen = controls.toggleFullscreen)
+                            desktopFullscreen = controls.fullscreen, toggleDesktopFullscreen = controls.toggleFullscreen, openDesktopPictureInPicture = openPictureInPicture)
                         if (state.screen == Screen.Home && state.error == ServerUnreachableMessage && !offlineDismissed) DesktopOfflineBar(
                             retry = controller::refresh,
                             dismiss = { offlineDismissed = true },

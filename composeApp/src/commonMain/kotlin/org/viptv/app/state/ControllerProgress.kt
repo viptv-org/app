@@ -91,6 +91,11 @@ internal suspend fun ApplicationController.closeForExit(timeoutMillis: Long, onE
     onExit()
 }
 
+internal suspend fun List<ApplicationController>.closeForExit(timeoutMillis: Long, onExit: () -> Unit) {
+    coroutineScope { forEach { launch { it.closeForExit(timeoutMillis) {} } } }
+    onExit()
+}
+
 internal fun ApplicationController.saveLeavingProgress(acceptedNext: Boolean = false): Job? {
     if (completionSeen) return progressJob
     val watched = acceptedNext || leavingInEndCredits()
@@ -232,6 +237,7 @@ private suspend fun ApplicationController.takeBackFinish(write: ProgressWrite, r
 internal fun ApplicationController.showUnfinished(profile: String, card: Card, positionMillis: Long) {
     downloadEngine?.markUnfinished(profile, card, positionMillis)
     updateState { it.withoutWatched(card) }
+    browsedBeside?.updateState { it.withoutWatched(card) }
 }
 
 internal fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
@@ -240,7 +246,9 @@ internal fun ApplicationController.reflectSavedProgress(card: Card, positionMill
     val progress = (state as? PlaybackProgressState.Resume)?.progress
     if (!finished && progress == null && durationMillis?.takeIf { it > 0 } == null) return
     val rewatched = reachedRewatchThreshold(positionMillis, durationMillis)
-    updateState { current -> current.withReflectedProgress(card, progress, finished = finished, rewatched = rewatched) }
+    val reflected = { current: ApplicationState -> current.withReflectedProgress(card, progress, finished = finished, rewatched = rewatched) }
+    updateState(reflected)
+    browsedBeside?.updateState(reflected)
 }
 
 internal fun sameContinuingCard(existing: Card, played: Card): Boolean =

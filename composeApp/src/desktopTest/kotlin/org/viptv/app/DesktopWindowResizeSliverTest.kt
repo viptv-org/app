@@ -90,12 +90,16 @@ class DesktopWindowResizeSliverTest {
         val appliedCalls = RecordedList<Pair<Long, Long>>()
         var flushCount = 0
 
+        val kept = RecordedList<Long>()
         val ops = object : X11BackingOps {
             override fun defaultRootWindow(): Long = rootId
             override fun queryChildren(window: Long): List<Long> = childrenMap[window].orEmpty()
             override fun windowDepth(window: Long): Int? = depths[window]
             override fun setWindowBackground(window: Long, pixel: Long) {
                 appliedCalls += window to pixel
+            }
+            override fun keepContentOnResize(window: Long) {
+                kept += window
             }
             override fun flush() {
                 flushCount++
@@ -114,6 +118,7 @@ class DesktopWindowResizeSliverTest {
             appliedCalls,
         )
         assertEquals(1, flushCount)
+        assertEquals(listOf(shellId, contentId, canvasId), kept)
 
         // Repeating with no new windows does not re-set or flush.
         val second = applyX11WindowBackground(listOf(shellId, canvasId), bg, configured, ops)
