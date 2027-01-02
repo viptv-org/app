@@ -108,7 +108,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var holdingForFrameRate = false
     private var frameRateResume = false
     private var settingHold = false
-    private val tracks = Media3Tracks(player, input, ::emit)
+    private var askedToPlay = false
+    private val tracks = Media3Tracks(player, input, ::pause, ::emit)
     private val captionStyle = Media3CaptionStyle(captionLook(input.preferences))
     private val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, captionStyle, ::titlePositionMillis, libass, cleanedSubtitles) { error, chosen ->
         input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) ::emit else null)
@@ -145,7 +146,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (holdingForFrameRate && !settingHold) frameRateResume = playWhenReady
+            val fromOutside = playWhenReady != askedToPlay
+            askedToPlay = playWhenReady
             if (playWhenReady) restartNow()
+            if (fromOutside && waiting()) emit(PlayerFact.PauseChanged(!playWhenReady))
             status()
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { mediaTransitions++ }
@@ -229,7 +233,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     }
     fun open(paused: Boolean) {
         if (opened) {
-            player.playWhenReady = !paused
+            ask(!paused)
             progress(); properties(); tracks.changed(); status()
             if (presented) emit(PlayerFact.Presentation(PresentationProof.NativeRendererPresented, exact = false, statesEnd = statesItsEnd()))
             return
@@ -248,7 +252,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         subtitleDelivery.value = subtitleTimelineEligible
         if (input.live) player.setMediaSource(source, true)
         else player.setMediaSource(if (source is HlsMediaSource) TitleHlsMediaSource(source) else source, audioClockStart(input.positionMillis))
-        player.playWhenReady = !paused
+        ask(!paused)
         player.prepare()
         properties()
     }
@@ -271,6 +275,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) jump = null
         input.stats.stalled(!closed && presented && !seeking && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
     }
+    private fun waiting() = !closed && player.playerError == null && player.playbackState == Player.STATE_BUFFERING && !atTheCut()
+    private fun ask(play: Boolean) { askedToPlay = play; player.playWhenReady = play }
     private fun status() {
         updateSubtitleDelivery()
         stall()
@@ -536,7 +542,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (player.playWhenReady) {
             frameRateResume = true
             settingHold = true
-            player.playWhenReady = false
+            ask(false)
             settingHold = false
         } else {
             frameRateResume = false
@@ -551,7 +557,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         frameRateResume = false
         if (resume && !closed) {
             settingHold = true
-            player.playWhenReady = true
+            ask(true)
             settingHold = false
         }
     }
@@ -561,16 +567,16 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             holdingForFrameRate = false
             val resume = frameRateResume
             frameRateResume = false
-            if (resume && !closed) player.playWhenReady = true
+            if (resume && !closed) ask(true)
         }
     }
     fun pause() {
         if (holdingForFrameRate) frameRateResume = false
-        player.pause()
+        ask(false)
     }
     fun play() {
         if (holdingForFrameRate) { frameRateResume = true; return }
-        player.play()
+        ask(true)
     }
     fun close() {
         if (closed) return

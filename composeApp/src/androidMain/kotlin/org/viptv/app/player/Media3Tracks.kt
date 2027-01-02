@@ -5,7 +5,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 
 @UnstableApi
-internal class Media3Tracks(private val player: ExoPlayer, private val input: PlaybackInput, private val emit: (PlayerFact) -> Unit) {
+internal class Media3Tracks(private val player: ExoPlayer, private val input: PlaybackInput,
+    private val pause: () -> Unit = player::pause, private val emit: (PlayerFact) -> Unit) {
     private data class Key(val group: TrackGroup, val index: Int)
     private val keys = mutableMapOf<Key, Int>()
     private var next = 1
@@ -57,7 +58,7 @@ internal class Media3Tracks(private val player: ExoPlayer, private val input: Pl
             }
             RequiredAudioChoice.Unavailable -> if (!requiredAudioFailed) {
                 requiredAudioFailed = true
-                player.pause()
+                pause()
                 emit(PlayerFact.Failed)
             }
             RequiredAudioChoice.Unchanged -> Unit

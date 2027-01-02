@@ -15,5 +15,6 @@ internal fun PlayerFact.settlesSeek(targetMillis: Long?): Boolean = when (this) 
     is PlayerFact.Progress -> targetMillis != null && positionMillis > targetMillis + SeekClockResumedMillis
     PlayerFact.Failed, PlayerFact.Stuck, PlayerFact.Undecodable, is PlayerFact.CutShort, is PlayerFact.Presentation -> true
     is PlayerFact.ControlFailed -> control == PlaybackControl.Seek
-    is PlayerFact.Properties, is PlayerFact.Tracks, is PlayerFact.Buffered, is PlayerFact.Startup, is PlayerFact.Working, PlayerFact.ProbableErrorSlate -> false
+    is PlayerFact.Properties, is PlayerFact.Tracks, is PlayerFact.Buffered, is PlayerFact.Startup, is PlayerFact.Working, is PlayerFact.PauseChanged,
+    PlayerFact.ProbableErrorSlate -> false
 }

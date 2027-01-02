@@ -469,7 +469,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     position = fact.positionMillis; seekTarget = null
                 }
             }
-            is PlayerFact.Startup, is PlayerFact.Working, PlayerFact.Stuck -> Unit
+            is PlayerFact.Startup, is PlayerFact.Working, is PlayerFact.PauseChanged, PlayerFact.Stuck -> Unit
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
                 upNext.status(fact.endsTitle(rendering))
