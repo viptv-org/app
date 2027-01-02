@@ -179,6 +179,14 @@ private class OpeningSource(private val source: DataSource, private val connecti
             rest = rest.copyOfRange(count, rest.size)
             return count
         }
+        // A source takes one read at a time, and the one begun while seconds were held back may still be running.
+        reading?.let { begun ->
+            val count = ending { result(begun) }
+            if (count == C.RESULT_END_OF_INPUT) { over("eof"); return count }
+            received(raw, 0, count)
+            rest = raw.copyOf(count)
+            return read(buffer, offset, length)
+        }
         val count = ending { source.read(buffer, offset, length) }
         if (count == C.RESULT_END_OF_INPUT) over("eof") else received(buffer, offset, count)
         return count
@@ -205,18 +213,22 @@ private class OpeningSource(private val source: DataSource, private val connecti
         if (!gate.holds && reading == null) return source.read(raw, 0, raw.size)
         if (gate.holds && heldSince == 0L) heldSince = System.nanoTime()
         val waits = reading ?: (reader ?: Executors.newSingleThreadExecutor().also { reader = it }).submit<Int> { source.read(raw, 0, raw.size) }.also { reading = it }
-        try {
-            val count = if (gate.holds) waits.get(LONGEST_MATCH_MS * 1_000_000 - (System.nanoTime() - heldSince), TimeUnit.NANOSECONDS) else waits.get()
-            reading = null
-            return count
+        return try {
+            result(waits, if (gate.holds) LONGEST_MATCH_MS * 1_000_000 - (System.nanoTime() - heldSince) else null)
         } catch (_: TimeoutException) {
-            return null
-        } catch (error: ExecutionException) {
-            reading = null
-            throw error.cause as? IOException ?: IOException(error.cause)
-        } catch (_: InterruptedException) {
-            throw InterruptedIOException()
+            null
         }
+    }
+
+    private fun result(read: Future<Int>, nanos: Long? = null): Int = try {
+        val count = if (nanos == null) read.get() else read.get(nanos, TimeUnit.NANOSECONDS)
+        reading = null
+        count
+    } catch (error: ExecutionException) {
+        reading = null
+        throw error.cause as? IOException ?: IOException(error.cause)
+    } catch (_: InterruptedException) {
+        throw InterruptedIOException()
     }
 
     override fun close() {
