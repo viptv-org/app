@@ -116,7 +116,7 @@ def press(vk, *modifiers):
 def type_text(text):
     for letter in text:
         code = user32.VkKeyScanW(ctypes.c_wchar(letter))
-        press(code & 0xFF, *([0x10] if code & 0x100 else []))
+        press(code & 0xFF, *([SHIFT] if code & 0x100 else []))
 
 
 def mouse(flags, data=0):
