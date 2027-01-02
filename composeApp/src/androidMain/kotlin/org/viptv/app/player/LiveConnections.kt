@@ -2,6 +2,7 @@ package org.viptv.app.player
 
 import android.os.SystemClock
 import androidx.media3.common.C
+import androidx.media3.common.ParserException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -14,6 +15,12 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.Locale
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.zip.CRC32
 import org.viptv.app.state.LIVE_PLAYED_ON_MILLIS
 
@@ -29,7 +36,7 @@ internal class LiveConnections(private val base: DataSource.Factory, private val
     private var newest: LiveConnection? = null
     private var playing: LiveConnection? = null
     private var left = false
-    val sources = DataSource.Factory { OpeningSource(base.createDataSource(), ::opened, ::joined, ::over) }
+    val sources = DataSource.Factory { OpeningSource(base.createDataSource(), this) }
 
     fun follow(player: ExoPlayer, next: () -> MediaSource) {
         if (player.currentMediaItemIndex > 0) {
@@ -56,19 +63,35 @@ internal class LiveConnections(private val base: DataSource.Factory, private val
             current != null && player.hasNextMediaItem() -> player.duration - player.currentPosition
             else -> player.totalBufferedDuration
         }
-        val ticks = (current ?: newest)?.times?.newest ?: return
-        lastPicture.set(ticks - inHand.coerceAtLeast(0) * TICKS_PER_MILLI, SystemClock.elapsedRealtime())
+        (current ?: newest)?.let { remember(it, inHand.coerceAtLeast(0)) }
     }
 
-    @Synchronized private fun joined(connection: LiveConnection) {
+    fun gateFor(connection: LiveConnection): LiveGate? = if (lastPicture.ticks == null) null else
+        LiveGate(lastPicture, connection.times, SystemClock::elapsedRealtime) { decided(connection, it) }.also { connection.gate = it }
+
+    @Synchronized private fun decided(connection: LiveConnection, join: LiveJoin) {
+        connection.join = join
+        stats.liveJoined(join)
+        if (join.action != LiveJoinAction.OnlyOld && join.action != LiveJoinAction.TooLate) { passes(connection); lastPicture.playsAsItComes = false }
+    }
+
+    @Synchronized fun passes(connection: LiveConnection) {
+        connection.passes = true
         newest = connection
-        connection.join = lastPicture.join(connection.times.first ?: return, SystemClock.elapsedRealtime())?.also(stats::liveJoined)
     }
 
-    @Synchronized private fun over(connection: LiveConnection, how: String) {
+    @Synchronized fun over(connection: LiveConnection, how: String) {
         note(connection.summary(how, SystemClock.elapsedRealtime()))
-        if (!left && !connection.statesItsLength) connection.times.newest?.let { lastPicture.set(it, SystemClock.elapsedRealtime()) }
+        if (!left && !connection.statesItsLength && (connection.passes || connection.gate == null)) remember(connection, inHandMillis = 0)
     }
+
+    private fun remember(connection: LiveConnection, inHandMillis: Long) {
+        val track = connection.times.track
+        lastPicture.set((track.newest ?: return) - inHandMillis * TICKS_PER_MILLI, SystemClock.elapsedRealtime(), track.pictures, track.kept())
+    }
+
+    // Media3 opens a connection that failed again, except when its media can't be read.
+    fun onlyOldSeconds(): IOException = if (repeats) ParserException.createForMalformedContainer("The same seconds again", null) else IOException("Only old seconds")
 
     private fun turnDown(player: ExoPlayer, next: Int) {
         val statesItsEnd = player.statesItsEnd(next, window)
@@ -80,7 +103,7 @@ internal class LiveConnections(private val base: DataSource.Factory, private val
         player.removeMediaItem(next)
     }
 
-    @Synchronized private fun opened(print: Long) {
+    @Synchronized fun opened(print: Long) {
         // Media3 opens a broken connection again by itself, and that one may start with the same data on a healthy channel.
         repeats = print == ended
         last = print
@@ -91,64 +114,155 @@ internal class LiveConnections(private val base: DataSource.Factory, private val
 internal fun Player.statesItsEnd(item: Int, window: Timeline.Window): Boolean = !currentTimeline.isEmpty &&
     currentTimeline.getWindow(item, window).let { !it.isPlaceholder && !it.isDynamic && !it.isLive }
 
-@UnstableApi
-private class LiveConnection(private val openedAt: Long) {
+internal class LiveConnection(private val openedAt: Long) {
     val times = TransportTimes()
     var bytes = 0L
     var statesItsLength = false
-    var joined = false
+    var gate: LiveGate? = null
+    @Volatile var passes = false
     var join: LiveJoin? = null
 
     fun summary(how: String, now: Long): String = "live_connection end=$how open_ms=${now - openedAt} media_ms=${times.mediaMillis} bytes=$bytes" +
         " first_s=${times.first.seconds()} last_s=${times.newest.seconds()}" + join?.let {
-            " start_s=${it.startMillis?.let { start -> (start * TICKS_PER_MILLI).seconds() }} did=${it.action} dropped_ms=${it.droppedMillis} clock_restarted=${it.clockRestarted}"
+            " start_s=${it.startMillis?.let { start -> (start * TICKS_PER_MILLI).seconds() }} did=${it.action.word} dropped_ms=${it.droppedMillis}" +
+                " missing_ms=${it.missingMillis} clock_restarted=${it.clockRestarted}"
         }.orEmpty()
 
     private fun Long?.seconds() = this?.let { String.format(Locale.ROOT, "%.3f", it / (TICKS_PER_MILLI * 1_000.0)) }
 }
 
 @UnstableApi
-private class OpeningSource(private val source: DataSource, private val opened: (Long) -> Unit, private val joined: (LiveConnection) -> Unit,
-    private val over: (LiveConnection, String) -> Unit) : DataSource by source {
+private class OpeningSource(private val source: DataSource, private val connections: LiveConnections) : DataSource by source {
     private val print = CRC32()
     private var missing = 0
     private var connection: LiveConnection? = null
+    private val packets = TransportPackets()
+    private var gate: LiveGate? = null
+    private var finished = false
+    private var rest = ByteArray(0)
+    private val raw by lazy { ByteArray(OPENING_BYTES) }
+    private var reader: ExecutorService? = null
+    private var reading: Future<Int>? = null
+    private var heldSince = 0L
 
     override fun open(dataSpec: DataSpec): Long {
         print.reset()
         missing = if (dataSpec.position == 0L) OPENING_BYTES else 0
+        finished = false
+        rest = ByteArray(0)
+        packets.forget()
+        heldSince = 0
+        gate = null
         val connection = LiveConnection(SystemClock.elapsedRealtime()).also { connection = it }
-        return ending { source.open(dataSpec) }.also { connection.statesItsLength = it != C.LENGTH_UNSET.toLong() }
+        val length = ending { source.open(dataSpec) }
+        connection.statesItsLength = length != C.LENGTH_UNSET.toLong()
+        if (!connection.statesItsLength) gate = connections.gateFor(connection)
+        return length
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        val count = ending { source.read(buffer, offset, length) }
-        if (count == C.RESULT_END_OF_INPUT) over("eof") else connection?.received(buffer, offset, count)
-        if (missing > 0 && count > 0) {
-            val used = minOf(count, missing)
-            print.update(buffer, offset, used)
-            missing -= used
-            if (missing == 0) opened(print.value)
+        while (true) {
+            val gate = gate ?: break
+            val count = gate.give(buffer, offset, length)
+            if (count > 0) return count
+            if (finished) return C.RESULT_END_OF_INPUT
+            if (gate.open) {
+                this.gate = null
+                rest = packets.begun()
+                break
+            }
+            pass(gate)
         }
+        if (rest.isNotEmpty()) {
+            val count = minOf(length, rest.size)
+            rest.copyInto(buffer, offset, 0, count)
+            rest = rest.copyOfRange(count, rest.size)
+            return count
+        }
+        // A source takes one read at a time, and the one begun while seconds were held back may still be running.
+        reading?.let { begun ->
+            val count = ending { result(begun) }
+            if (count == C.RESULT_END_OF_INPUT) { over("eof"); return count }
+            received(raw, 0, count)
+            rest = raw.copyOf(count)
+            return read(buffer, offset, length)
+        }
+        val count = ending { source.read(buffer, offset, length) }
+        if (count == C.RESULT_END_OF_INPUT) over("eof") else received(buffer, offset, count)
         return count
+    }
+
+    private fun pass(gate: LiveGate) {
+        when (val count = ending { arrives(gate) }) {
+            null -> gate.giveUp()
+            C.RESULT_END_OF_INPUT -> {
+                val skipped = gate.skips
+                gate.ends()
+                over("eof")
+                if (skipped) throw connections.onlyOldSeconds()
+                gate.adds(packets.begun())
+                finished = true
+            }
+            else -> received(raw, 0, count)
+        }
+        if (gate.tooLate()) { over("too_late"); throw IOException("Only old seconds so far") }
+    }
+
+    // While seconds are held back, a server that goes quiet must not keep them from the player.
+    private fun arrives(gate: LiveGate): Int? {
+        if (!gate.holds && reading == null) return source.read(raw, 0, raw.size)
+        if (gate.holds && heldSince == 0L) heldSince = System.nanoTime()
+        val waits = reading ?: (reader ?: Executors.newSingleThreadExecutor().also { reader = it }).submit<Int> { source.read(raw, 0, raw.size) }.also { reading = it }
+        return try {
+            result(waits, if (gate.holds) LONGEST_MATCH_MS * 1_000_000 - (System.nanoTime() - heldSince) else null)
+        } catch (_: TimeoutException) {
+            null
+        }
+    }
+
+    private fun result(read: Future<Int>, nanos: Long? = null): Int = try {
+        val count = if (nanos == null) read.get() else read.get(nanos, TimeUnit.NANOSECONDS)
+        reading = null
+        count
+    } catch (error: ExecutionException) {
+        reading = null
+        throw error.cause as? IOException ?: IOException(error.cause)
+    } catch (_: InterruptedException) {
+        throw InterruptedIOException()
     }
 
     override fun close() {
         over("closed")
-        source.close()
+        gate = null
+        val reader = reader
+        this.reader = null
+        if (reader != null && reading?.isDone == false) reader.execute { runCatching { source.close() } } else source.close()
+        reading = null
+        reader?.shutdown()
     }
 
-    private fun LiveConnection.received(buffer: ByteArray, offset: Int, count: Int) {
-        bytes += count
-        times.read(buffer, offset, count)
-        if (!joined && !statesItsLength && times.settled) { joined = true; joined(this) }
+    private fun received(buffer: ByteArray, offset: Int, count: Int) {
+        val connection = connection ?: return
+        if (connection.bytes == 0L && !isTransportStream(buffer, offset, count)) gate?.let {
+            gate = null
+            connection.gate = null
+            rest = buffer.copyOfRange(offset, offset + count)
+        }
+        connection.bytes += count
+        if (missing > 0) {
+            val used = minOf(count, missing)
+            print.update(buffer, offset, used)
+            missing -= used
+            if (missing == 0) connections.opened(print.value)
+        }
+        packets.read(buffer, offset, count) { packet -> connection.times.seen(packet); gate?.take(packet) }
+        if (gate == null && !connection.passes && !connection.statesItsLength && connection.times.settled) connections.passes(connection)
     }
 
     private fun over(how: String) {
         val ended = connection ?: return
         connection = null
-        if (!ended.joined && !ended.statesItsLength && ended.times.first != null) joined(ended)
-        over(ended, how)
+        connections.over(ended, how)
     }
 
     private inline fun <T> ending(step: () -> T): T = try { step() } catch (error: IOException) { over(error.ending()); throw error }
@@ -166,3 +280,4 @@ private class OpeningSource(private val source: DataSource, private val opened: 
 private const val OPENING_BYTES = 64 * 1024
 private const val NEXT_CONNECTION_MS = 10_000L
 private const val READS_AHEAD_MS = 3_000L
+private const val LONGEST_MATCH_MS = 4_000L
