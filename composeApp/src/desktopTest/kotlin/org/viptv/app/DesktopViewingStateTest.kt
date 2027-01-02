@@ -153,8 +153,10 @@ class DesktopViewingStateTest {
             config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
         fun shows(value: String) = nodes().any { it.says(value) }
         fun click(value: String) {
-            val node = assertNotNull(nodes().firstOrNull { it.says(value) && it.config.contains(SemanticsActions.OnClick) }, "no '$value' to click")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); frames()
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
+                nodes().firstOrNull { it.says(value) && it.config.contains(SemanticsActions.OnClick) }
+            } * FRAME_NANOS)
+            frames()
         }
         fun close() { scene.close(); scope.runCurrent() }
     }
