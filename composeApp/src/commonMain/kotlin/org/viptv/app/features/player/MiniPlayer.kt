@@ -98,15 +98,22 @@ internal class PlayerKeep {
         var subtitle: Int? = null
     }
 
-    private var playback: Any? = null
-    private var kept: Kept? = null
-    private var title: Any? = null
-    private var fill = mutableStateOf(false)
+    private class Viewing {
+        var playback: Any? = null
+        var kept: Kept? = null
+        var title: Any? = null
+        var fill = mutableStateOf(false)
+    }
 
-    fun of(key: Any?, stillWatching: StillWatching?): Kept =
+    private var viewing = Viewing()
+
+    fun end() { viewing = Viewing() }
+
+    fun of(key: Any?, stillWatching: StillWatching?): Kept = with(viewing) {
         kept?.takeIf { playback == key } ?: Kept(stillWatching).also { playback = key; kept = it }
+    }
 
-    fun fillOf(key: Any?) = if (title == key) fill else mutableStateOf(false).also { title = key; fill = it }
+    fun fillOf(key: Any?) = with(viewing) { if (title == key) fill else mutableStateOf(false).also { title = key; fill = it } }
 }
 
 internal val LocalPlayerKeep = compositionLocalOf<PlayerKeep?> { null }

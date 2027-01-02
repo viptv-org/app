@@ -64,8 +64,9 @@ internal class PipMemory(private val node: Preferences = Preferences.userRoot().
 }
 
 @Composable
-internal fun DesktopPipWindow(pip: DesktopPip, controller: ApplicationController, stage: MpvStage, keep: PlayerKeep, memory: PipMemory, keys: DesktopPlayerKeyHost,
+internal fun DesktopPipWindow(desktop: DesktopPictureInPicture, controller: ApplicationController, stage: MpvStage, memory: PipMemory, keys: DesktopPlayerKeyHost,
     mainWindow: Window?, visible: Boolean, onPreviewKeyEvent: (KeyEvent) -> Boolean, opened: (Window?) -> Unit) {
+    val pip = desktop.pip
     val state by controller.state.collectOwnState()
     val shape = pipShape(stage.latest?.session?.state?.collectOwnState()?.value?.aspect)
     val start = remember { placePip(memory.place, shape, desktopScreens(mainWindow)) }
@@ -88,12 +89,14 @@ internal fun DesktopPipWindow(pip: DesktopPip, controller: ApplicationController
         }
         val currentShape = rememberUpdatedState(shape)
         val mini = remember(window) { DesktopMiniPlayer(pip, window, memory) { currentShape.value } }
-        MpvWindow(window) {
-            CompositionLocalProvider(LocalMpvStage provides stage, LocalPlayerKeep provides keep, LocalDesktopPlayerKeyHost provides keys) {
-                DisplaySettings {
-                    ViptvTheme(pointer = true) {
-                        UserInputRoot(controller::viewerInput) {
-                            if (state.screen == Screen.Player) PlayerRoute(state, controller, television = false, phone = false, browser = false, backChanged = {}, mini = mini)
+        desktop.Shared(controller) {
+            MpvWindow(window) {
+                CompositionLocalProvider(LocalDesktopPlayerKeyHost provides keys) {
+                    DisplaySettings {
+                        ViptvTheme(pointer = true) {
+                            UserInputRoot(controller::viewerInput) {
+                                if (state.screen == Screen.Player) PlayerRoute(state, controller, television = false, phone = false, browser = false, backChanged = {}, mini = mini)
+                            }
                         }
                     }
                 }
