@@ -96,7 +96,7 @@ class GatewayFilmFailureTest : SeekingTest() {
             var place: Long? = null
             for ((earlier, comesBack) in listOf(false, true, true, false).withIndex()) place = film {
                 assertEquals(place, asked.snapshot().last())
-                if (earlier == 0) playsPastTheFirstParts() else idleUntil { grows(); player.playbackState == Player.STATE_READY }
+                if (earlier == 0) playsPastTheFirstParts() else { player.pause(); idleUntil { grows(); player.playbackState == Player.STATE_READY } }
                 player.setVideoSurface(surface)
                 player.pause()
                 player.clearVideoSurface()
