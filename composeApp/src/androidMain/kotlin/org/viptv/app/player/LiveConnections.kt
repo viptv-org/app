@@ -51,7 +51,11 @@ internal class LiveConnections(private val base: DataSource.Factory, private val
     @Synchronized fun leave(player: ExoPlayer) {
         left = true
         val current = playing?.takeIf { player.currentMediaItemIndex == 0 }
-        val inHand = if (current != null && player.hasNextMediaItem()) player.duration - player.currentPosition else player.totalBufferedDuration
+        val inHand = when {
+            player.statesItsEnd(player.currentMediaItemIndex, window) -> 0
+            current != null && player.hasNextMediaItem() -> player.duration - player.currentPosition
+            else -> player.totalBufferedDuration
+        }
         val ticks = (current ?: newest)?.times?.newest ?: return
         lastPicture.set(ticks - inHand.coerceAtLeast(0) * TICKS_PER_MILLI, SystemClock.elapsedRealtime())
     }
@@ -63,7 +67,7 @@ internal class LiveConnections(private val base: DataSource.Factory, private val
 
     @Synchronized private fun over(connection: LiveConnection, how: String) {
         note(connection.summary(how, SystemClock.elapsedRealtime()))
-        if (!left) connection.times.newest?.let { lastPicture.set(it, SystemClock.elapsedRealtime()) }
+        if (!left && !connection.statesItsLength) connection.times.newest?.let { lastPicture.set(it, SystemClock.elapsedRealtime()) }
     }
 
     private fun turnDown(player: ExoPlayer, next: Int) {
@@ -91,6 +95,7 @@ internal fun Player.statesItsEnd(item: Int, window: Timeline.Window): Boolean = 
 private class LiveConnection(private val openedAt: Long) {
     val times = TransportTimes()
     var bytes = 0L
+    var statesItsLength = false
     var joined = false
     var join: LiveJoin? = null
 
@@ -112,8 +117,8 @@ private class OpeningSource(private val source: DataSource, private val opened: 
     override fun open(dataSpec: DataSpec): Long {
         print.reset()
         missing = if (dataSpec.position == 0L) OPENING_BYTES else 0
-        connection = LiveConnection(SystemClock.elapsedRealtime())
-        return ending { source.open(dataSpec) }
+        val connection = LiveConnection(SystemClock.elapsedRealtime()).also { connection = it }
+        return ending { source.open(dataSpec) }.also { connection.statesItsLength = it != C.LENGTH_UNSET.toLong() }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -136,13 +141,13 @@ private class OpeningSource(private val source: DataSource, private val opened: 
     private fun LiveConnection.received(buffer: ByteArray, offset: Int, count: Int) {
         bytes += count
         times.read(buffer, offset, count)
-        if (!joined && times.settled) { joined = true; joined(this) }
+        if (!joined && !statesItsLength && times.settled) { joined = true; joined(this) }
     }
 
     private fun over(how: String) {
         val ended = connection ?: return
         connection = null
-        if (!ended.joined && ended.times.first != null) joined(ended)
+        if (!ended.joined && !ended.statesItsLength && ended.times.first != null) joined(ended)
         over(ended, how)
     }
 

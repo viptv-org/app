@@ -51,6 +51,7 @@ class LiveConnectionLogTest : ChannelTest() {
             assertEquals(2, opened.size)
             val reconnected = lines().first { it["first_s"].orEmpty().startsWith("35.") }
             assertEquals(-4.9, reconnected.seconds("start_s"), 0.3)
+            assertFalse("start_s" in lines().first { it["first_s"].orEmpty().startsWith("110.") })
         }
     }
 
