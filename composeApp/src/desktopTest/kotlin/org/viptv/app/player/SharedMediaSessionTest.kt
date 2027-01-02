@@ -1,10 +1,11 @@
 package org.viptv.app.player
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.viptv.app.RecordedList
 import kotlin.test.*
 
 class SharedMediaSessionTest {
-    private val heard = mutableListOf<String>()
+    private val heard = RecordedList<String>()
     private val nothing = callbacks {}
     private fun callbacks(play: () -> Unit) = DesktopMediaCallbacks(play = play, pause = {}, seekTo = {}, next = {}, previous = {})
     private val shared = SharedMediaSession {

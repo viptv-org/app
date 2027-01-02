@@ -14,6 +14,10 @@ reports which one a session uses and why:
 
 It stays opt-in until a hardware GPU and an HDR display qualify it (see below).
 
+The GL path has no picture in picture: its textures belong to one window's context, so the button is absent.
+`VIPTV_PIP_SMOKE_TEST=<video>` opens the app with that video, moves it into the small window and back twice, and
+prints the longest gap between new frames for each move (`VIPTV_PIP_SMOKE_REPORT=<file>` also writes them).
+
 ## Choosing a path
 
 The path is chosen once per session, on the first frame after Skiko's GL context exists. Each of

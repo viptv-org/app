@@ -90,7 +90,7 @@ class DesktopWindowResizeSliverTest {
         val appliedCalls = RecordedList<Pair<Long, Long>>()
         var flushCount = 0
 
-        val kept = mutableListOf<Long>()
+        val kept = RecordedList<Long>()
         val ops = object : X11BackingOps {
             override fun defaultRootWindow(): Long = rootId
             override fun queryChildren(window: Long): List<Long> = childrenMap[window].orEmpty()

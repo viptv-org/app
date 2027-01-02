@@ -32,7 +32,7 @@ import kotlin.test.*
 internal open class FakeMiniPlayer(onTop: Boolean? = true) : MiniPlayer {
     override var onTop by mutableStateOf(onTop)
     override var held by mutableStateOf(false)
-    val calls = mutableListOf<String>()
+    val calls = RecordedList<String>()
     override fun toggleOnTop() { onTop = onTop?.not() }
     override fun openPlayer() { calls += "open" }
     override fun close() { calls += "close" }
@@ -53,7 +53,7 @@ class MiniPlayerOverlayUiTest {
         val mini = mini
         val height = width * 9 / 16
         var playback by mutableStateOf(playback)
-        val calls = mutableListOf<String>()
+        val calls = RecordedList<String>()
         val controls = MiniControls()
         private val width = width
         private var nanos = 0L
