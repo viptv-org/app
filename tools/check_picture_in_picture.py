@@ -24,6 +24,8 @@ if WINDOWS:
 
 LEFT_DOWN, LEFT_UP, SMALLEST, STEPS = 2, 4, 240, 12
 ENDINGS, OPENINGS = ["main", "small", "replaced", "main-again"], 4
+# mpv 0.41 can hang for good when it gives up on a PipeWire that is not running, as on a hosted runner.
+WITHOUT_PIPEWIRE = {} if WINDOWS else {"SPA_PLUGIN_DIR": os.devnull}
 ENDED = re.compile(r"^ended=(\S+)", re.MULTILINE)
 HAND_OVER = re.compile(r"^hand-over=(\S+) .*?largest_gap_ms=(\d+)", re.MULTILINE)
 
@@ -141,7 +143,7 @@ def main():
     Clip.video = clip.read_bytes()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Clip)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    environment = {**os.environ, "LOCALAPPDATA": str(temporary), "HOME": str(temporary), "VIPTV_PIP_SMOKE_TEST": f"http://127.0.0.1:{server.server_port}/{clip.name}",
+    environment = {**os.environ, **WITHOUT_PIPEWIRE, "LOCALAPPDATA": str(temporary), "HOME": str(temporary), "VIPTV_PIP_SMOKE_TEST": f"http://127.0.0.1:{server.server_port}/{clip.name}",
                    "VIPTV_PIP_SMOKE_REPORT": str(args.shots / "report.txt"), "VIPTV_PIP_SMOKE_HANDS_SECONDS": "9" if WINDOWS else "0"}
     recorder = None
     if args.record:
