@@ -69,7 +69,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val local = input.uri.startsWith("file:")
     private val extractors = if (local) localFileExtractors(::note, { file = it }, avi, ::mediaExtractors)
         else streamSeeking.extractors(mediaExtractors(matroskaFlags = 0))
-    private val liveConnections = if (plainLive) LiveConnections(streamSeeking.sources, ::note) else null
+    private val liveConnections = if (plainLive) LiveConnections(streamSeeking.sources, input.lastLivePicture, input.stats, ::note) else null
     private val sources = if (local) DataSource.Factory { PartialFileSource(streamSeeking.sources.createDataSource()) } else liveConnections?.sources ?: streamSeeking.sources
     private val sourceFactory = DefaultMediaSourceFactory(sources, extractors)
         .setSubtitleParserFactory(subtitleParsers)
@@ -577,6 +577,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         closed = true; lookup?.cancel(); file?.places?.close(); input.stats.stalled(false); subtitleDelivery.value = false; subtitleAnalysis.close(); player.removeListener(listener); subtitles.close()
         restoreFrameRate()
         if (systemControls) AndroidMediaSessions.withdraw(application, mediaSession.session)
+        liveConnections?.leave(player)
         mediaSession.close(); player.release(); libass?.close(); view = null
     }
 }

@@ -5,6 +5,7 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TestTimeSource
+import org.viptv.app.player.LiveJoin
 import org.viptv.app.player.PlaybackStats
 
 class PlaybackStatsTest {
@@ -87,6 +88,27 @@ class PlaybackStatsTest {
         assertEquals(10_000_000, window.long("dropped_frames"))
         assertEquals(3_600_000, window.long("rebuffer_ms"))
         assertTrue(window.toString().encodeToByteArray().size <= 2048)
+    }
+
+    @Test fun theLatestLiveConnectionIsReportedOnceWithHowManyCame() {
+        stats.stalled(false)
+        assertFalse(assertNotNull(stats.drain()).keys.any { it.startsWith("live_") })
+        stats.liveJoined(LiveJoin(startMillis = 4_000, clockRestarted = false))
+        stats.liveJoined(LiveJoin(startMillis = -9_560, clockRestarted = false))
+        val window = assertNotNull(stats.drain())
+        assertEquals(2, window.long("live_joins"))
+        assertEquals(-9.56, window.getValue("live_start_seconds").jsonPrimitive.double)
+        assertEquals("kept", window.getValue("live_join").jsonPrimitive.content)
+        assertEquals(0.0, window.getValue("live_dropped_seconds").jsonPrimitive.double)
+        assertFalse(window.getValue("live_clock_restarted").jsonPrimitive.boolean)
+        assertFalse(assertNotNull(stats.drain()).keys.any { it.startsWith("live_") })
+    }
+
+    @Test fun aRestartedClockIsReportedWithoutAPlace() {
+        stats.liveJoined(LiveJoin(startMillis = null, clockRestarted = true))
+        val window = assertNotNull(stats.drain())
+        assertTrue(window.getValue("live_clock_restarted").jsonPrimitive.boolean)
+        assertFalse("live_start_seconds" in window)
     }
 
     @Test fun aPlayerThatNeverReportedSendsNothing() {
