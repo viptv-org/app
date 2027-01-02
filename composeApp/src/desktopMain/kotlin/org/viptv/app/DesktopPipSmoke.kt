@@ -12,15 +12,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.system.exitProcess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.player.PlaybackInput
-import org.viptv.app.player.mpv.MpvSession
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
+import org.viptv.app.state.endPlayback
 import org.viptv.app.updates.AppWithUpdates
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
@@ -33,7 +31,6 @@ internal fun verifyPackagedPictureInPicture(uri: String) {
     val lines = mutableListOf<String>()
     fun tell(line: String) { lines += line; println(line); report?.let { Files.write(it, lines) } }
     var failure: Throwable? = null
-    val sessions = mutableSetOf<MpvSession>()
     application(exitProcessOnExit = false) {
         val scope = rememberCoroutineScope()
         val desktop = remember {
@@ -93,13 +90,15 @@ internal fun verifyPackagedPictureInPicture(uri: String) {
                         handOver("return-${turn + 1}", { pip.openPlayer() }) { pip.playing == null }
                         check(pip.main === player && player.state.value.screen == Screen.Player)
                     }
+                    val sessions = checkNotNull(desktop.stage).playbacks.map { it.session }
+                    player.endPlayback()
+                    withTimeout(10_000) { sessions.forEach { it.closed.await() } }
                     tell("passed")
                 } catch (error: Throwable) { failure = error; tell("failed=$error") }
-                finally { desktop.stage?.playbacks?.mapTo(sessions) { it.session }; exitApplication() }
+                finally { exitApplication() }
             }
         }
     }
     failure?.printStackTrace()
-    runBlocking { withTimeoutOrNull(5_000) { sessions.forEach { it.closed.await() } } }
     exitProcess(if (failure == null) 0 else 1)
 }

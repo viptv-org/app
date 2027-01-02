@@ -1,5 +1,7 @@
 package org.viptv.app
 
+import org.jetbrains.skia.Rect
+import org.viptv.app.player.mpv.centredPart
 import kotlin.math.abs
 import kotlin.test.*
 
@@ -23,6 +25,12 @@ class DesktopPipGeometryTest {
     @Test fun anUnreadableShapeFallsBackToWidescreen() {
         for (unknown in listOf(null, 0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY)) assertEquals(wide, pipShape(unknown))
         assertEquals(5.0, pipShape(40.0))
+    }
+
+    @Test fun duringTheHandOverTheSmallWindowLeavesOutTheBarsOfTheMainWindow() {
+        assertEquals(Rect.makeXYWH(0f, 15f, 960f, 540f), centredPart(960f, 570f, 16f / 9))
+        assertEquals(Rect.makeXYWH(320f, 0f, 1920f, 1080f), centredPart(2560f, 1080f, 16f / 9))
+        assertEquals(Rect.makeXYWH(0f, 0f, 480f, 270f), centredPart(480f, 270f, 16f / 9))
     }
 
     @Test fun everyEdgeAndCornerKeepsTheShapeAndTheOppositeSide() {

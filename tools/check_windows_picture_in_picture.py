@@ -3,6 +3,8 @@
 Needs an interactive desktop, which hosted runners have.
 """
 from ctypes import wintypes
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import argparse
 import ctypes
@@ -11,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,6 +22,17 @@ from check_windows_text_input import MISSING, Screen, mouse, user32
 
 LEFT_DOWN, LEFT_UP, SMALLEST, STEPS = 2, 4, 240, 12
 HAND_OVER = re.compile(r"^hand-over=(\S+) .*?largest_gap_ms=(\d+)", re.MULTILINE)
+
+
+class Clip(SimpleHTTPRequestHandler):
+    opened = []
+
+    def do_GET(self):
+        self.opened.append(self.path)
+        super().do_GET()
+
+    def log_message(self, *_):
+        pass
 
 
 def small_window():
@@ -94,7 +108,9 @@ def main():
                     "-f", "lavfi", "-i", "color=c=0xe0e0e0:s=1280x720:r=60:d=60,drawbox=x='mod(t*300,1180)':y=40:w=100:h=120:t=fill:c=0x202020",
                     "-f", "lavfi", "-i", "sine=frequency=440:duration=60", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", str(clip)], check=True)
-    environment = {**os.environ, "LOCALAPPDATA": str(temporary), "VIPTV_PIP_SMOKE_TEST": str(clip),
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Clip, directory=str(temporary)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = {**os.environ, "LOCALAPPDATA": str(temporary), "VIPTV_PIP_SMOKE_TEST": f"http://127.0.0.1:{server.server_port}/{clip.name}",
                    "VIPTV_PIP_SMOKE_REPORT": str(args.shots / "report.txt"), "VIPTV_PIP_SMOKE_HANDS_SECONDS": "9"}
     recorder = None
     if args.record:
@@ -121,6 +137,9 @@ def main():
         problems.append(f"the app ended with {code}")
     if len(HAND_OVER.findall(told)) != 4:
         problems.append("not every move was measured")
+    print(f"the video was opened {len(Clip.opened)} time(s)")
+    if len(Clip.opened) != 1:
+        problems.append("moving the picture opened the video again")
     problems += sorted(set(MISSING.findall(log.read_text(encoding="utf-8", errors="replace"))))
     for problem in problems:
         print("FAIL:", problem)

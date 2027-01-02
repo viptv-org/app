@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.skia.Rect
 import org.viptv.app.player.*
 import java.awt.Window
 import java.io.File
@@ -70,6 +71,7 @@ internal class MpvPlayback(val input: PlaybackInput, val session: MpvSession, vi
     var scope: CoroutineScope? = null
 
     val viewer: MpvViewer get() = viewers.last()
+    private val largest: MpvViewer get() = viewers.maxBy { it.size.width.toLong() * it.size.height }
     fun tell(fact: PlayerFact) { if (!closed) viewer.observe(fact) }
 
     fun attach(viewer: MpvViewer) {
@@ -95,10 +97,17 @@ internal class MpvPlayback(val input: PlaybackInput, val session: MpvSession, vi
     }
 
     fun resize() {
-        val size = viewers.maxBy { it.size.width.toLong() * it.size.height }.size
+        val size = largest.size
         renderer.desiredWidth = size.width
         renderer.desiredHeight = size.height
         windows.redraw()
+    }
+
+    // Two windows share one frame, made for the shape of the larger one.
+    fun placement(viewer: MpvViewer, imageWidth: Float, imageHeight: Float, width: Float, height: Float): Pair<Rect, Rect> = when {
+        viewers.size == 1 -> Rect.makeWH(imageWidth, imageHeight) to Rect.makeWH(width, height)
+        viewer !== largest || viewer.fill -> centredPart(imageWidth, imageHeight, width / height) to Rect.makeWH(width, height)
+        else -> Rect.makeWH(imageWidth, imageHeight) to centredPart(width, height, imageWidth / imageHeight)
     }
 
     fun present(positionMillis: Long, atNanos: Long) {
@@ -107,6 +116,12 @@ internal class MpvPlayback(val input: PlaybackInput, val session: MpvSession, vi
             tell(PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted, atNanos, exact = false, statesEnd = session.state.value.statesEnd))
         }
     }
+}
+
+internal fun centredPart(width: Float, height: Float, ratio: Float): Rect {
+    val partWidth = minOf(width, height * ratio)
+    val partHeight = minOf(height, width / ratio)
+    return Rect.makeXYWH((width - partWidth) / 2, (height - partHeight) / 2, partWidth, partHeight)
 }
 
 private class MpvWindows : MpvRenderHost {

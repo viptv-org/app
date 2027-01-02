@@ -10,7 +10,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import org.jetbrains.skia.Rect
 import org.viptv.app.connection.subtitleMode
 import org.viptv.app.player.mpv.*
 import org.viptv.engine.wire.SubtitleCandidate
@@ -51,7 +50,8 @@ private fun MpvPicture(playback: MpvPlayback, viewer: MpvViewer, modifier: Modif
         playback.revision // A native update invalidates this draw, independently of progress polling.
         drawIntoCanvas { target ->
             renderer.image?.let { image ->
-                target.nativeCanvas.drawImageRect(image, Rect.makeWH(size.width, size.height))
+                val (part, place) = playback.placement(viewer, image.width.toFloat(), image.height.toFloat(), size.width, size.height)
+                target.nativeCanvas.drawImageRect(image, part, place)
                 val frame = renderer.generation
                 if (frame > 0) { viewer.shown = true; drawn?.invoke(viewer.host.window, frame, System.nanoTime()) }
                 if (frame > 0 && playback.lastDrawn.getAndSet(frame) != frame) {
