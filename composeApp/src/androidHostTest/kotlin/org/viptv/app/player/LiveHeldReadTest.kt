@@ -18,12 +18,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.viptv.app.RecordedList
 
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LiveHeldReadTest {
-    private val notes = mutableListOf<String>()
+    private val notes = RecordedList<String>()
 
     private class QuietServer(private val before: ByteArray, private val after: ByteArray, private val quietMillis: Long) : DataSource {
         private val busy = AtomicBoolean()
@@ -66,7 +67,7 @@ class LiveHeldReadTest {
     private class Lines(private val quiet: ByteArray, private val next: ByteArray) {
         val goesOn = CountDownLatch(1)
         val firstClosed = CountDownLatch(1)
-        val listened = mutableListOf<TransferListener>()
+        val listened = RecordedList<TransferListener>()
         private var opened = 0
 
         inner class Line : DataSource {
