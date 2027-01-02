@@ -31,6 +31,7 @@ internal interface MpvRenderHost {
     val window: Window?
     fun session(input: PlaybackInput): MpvSession = MpvSession(input)
     fun add(renderer: MpvRenderer)
+    fun leave(renderer: MpvRenderer)
     fun remove(renderer: MpvRenderer)
     fun skikoGl(): MpvGlAvailability
     fun redraw()
@@ -58,6 +59,7 @@ private class MpvWindowHost(override val window: Window) : MpvRenderHost {
         }
     }
     override fun add(renderer: MpvRenderer) { renderers.add(renderer); redraw() }
+    override fun leave(renderer: MpvRenderer) { renderers.remove(renderer); redraw() }
     override fun remove(renderer: MpvRenderer) {
         renderers.remove(renderer)
         cleanup.add { renderer.destroy() }

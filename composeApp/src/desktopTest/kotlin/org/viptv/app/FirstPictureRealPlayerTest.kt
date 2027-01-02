@@ -77,6 +77,7 @@ class FirstPictureRealPlayerTest {
             (mapOf("ao" to "null") + options).forEach { (name, value) -> mpvCheck(it.api.mpv_set_property_string(it.handle, name, value)) }
         }
         override fun add(renderer: MpvRenderer) { renderers += renderer }
+        override fun leave(renderer: MpvRenderer) { renderers.removeAll(listOf(renderer)) }
         override fun remove(renderer: MpvRenderer) { renderers.removeAll(listOf(renderer)); leaving += renderer }
         override fun skikoGl() = MpvGlAvailability.Unavailable
         override fun redraw() = Unit
