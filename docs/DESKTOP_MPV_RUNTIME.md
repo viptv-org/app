@@ -21,6 +21,12 @@ keep; each platform's check runs `ffmpeg -decoders` and friends against it.
 `@RealPlayerTest` classes on it and fails when `scripts/ci/shipped-mpv-runtime.py`
 finds none.
 
+## Linux
+
+`tools/linux-mpv/mpv.patch` carries mpv's commit `1a78f9fa8e`, which starts
+PipeWire's thread only once mpv is connected. Drop that part when the pinned mpv
+contains it.
+
 ## Windows
 
 `platform-builds.yml` runs `python3 tools/build_mpv_windows.py --fingerprint`
