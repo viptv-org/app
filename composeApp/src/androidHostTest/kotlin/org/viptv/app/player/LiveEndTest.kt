@@ -16,14 +16,23 @@ class LiveEndTest : ChannelTest() {
     private val served = ConcurrentHashMap<String, ByteArray>()
 
     @Test fun aChannelWhoseConnectionClosesReconnects() {
-        served["channel.ts"] = TransportStreamFile.of(0 until 12)
         tunes("channel.ts", sized = false) {
             repeat(2) { round ->
+                served["channel.ts"] = TransportStreamFile.of(round * 12 until (round + 1) * 12)
                 watches { PlayerFact.Status("Ended") in facts.snapshot() }
                 assertTrue(state.liveReconnecting && !state.paused && !state.playbackEnded)
                 assertEquals(round + 1, viewer.liveRecovery?.attempts)
             }
             assertEquals(2, opened.size)
+        }
+    }
+
+    @Test fun aReconnectThatBringsTheSameSecondsIsNotShownAndTriedAgain() {
+        served["channel.ts"] = TransportStreamFile.of(0 until 12)
+        tunes("channel.ts", sized = false) {
+            watches { PlayerFact.Status("Ended") in facts.snapshot() }
+            watches { viewer.liveRecovery?.attempts == 2 }
+            assertTrue(state.liveReconnecting && facts.snapshot().none { it is PlayerFact.Presentation })
         }
     }
 

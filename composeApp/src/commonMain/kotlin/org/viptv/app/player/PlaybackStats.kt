@@ -75,7 +75,7 @@ class PlaybackStats(private val time: TimeSource = TimeSource.Monotonic) {
             previous.liveJoin?.let { join ->
                 put("live_joins", previous.liveJoins.coerceAtMost(MAX_LIVE_JOINS))
                 join.startMillis?.let { put("live_start_seconds", (it / 1000.0).coerceIn(-MAX_LIVE_SECONDS, MAX_LIVE_SECONDS)) }
-                put("live_join", join.action)
+                put("live_join", join.action.word)
                 put("live_dropped_seconds", (join.droppedMillis / 1000.0).coerceIn(0.0, MAX_LIVE_SECONDS))
                 put("live_clock_restarted", join.clockRestarted)
             }
