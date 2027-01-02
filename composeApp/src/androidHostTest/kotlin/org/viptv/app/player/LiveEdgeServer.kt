@@ -9,10 +9,11 @@ import java.util.concurrent.Executors
 import org.viptv.app.RecordedList
 
 // What one connection brings: media from before the live edge at once, then live media until the server closes it.
-internal class Connection(val backlog: Int, val live: Int)
+// It brings only old media when `live` is negative. The clock of its live media can jump ahead.
+internal class Connection(val backlog: Int, val live: Int, val clockStart: Int? = null, val encoding: Int = 0, val jump: Int = 0)
 
 // A channel whose live edge moves with the player's clock.
-internal class LiveEdgeServer(private val connections: List<Connection>) : AutoCloseable {
+internal class LiveEdgeServer(private val connections: List<Connection>, private val clockAhead: Int = 0) : AutoCloseable {
     private val workers = Executors.newCachedThreadPool()
     private val began = SystemClock.elapsedRealtime()
     val opened = RecordedList<Opened>()
@@ -34,11 +35,13 @@ internal class LiveEdgeServer(private val connections: List<Connection>) : AutoC
         }
         sendResponseHeaders(200, 0)
         responseBody.use { body ->
-            body.write(TransportStreamFile.steady(from - connection.backlog until from)); body.flush()
+            val first = from - connection.backlog
+            val shift = connection.clockStart?.let { it - TransportStreamFile.FIRST_SECOND - first } ?: clockAhead
+            body.write(TransportStreamFile.steady(first until from + minOf(0, connection.live), shift, connection.encoding)); body.flush()
             var sent = from
             while (sent < from + connection.live) {
                 val until = minOf(edge, from + connection.live)
-                if (until > sent) { body.write(TransportStreamFile.steady(sent until until)); body.flush(); sent = until } else Thread.sleep(2)
+                if (until > sent) { body.write(TransportStreamFile.steady(sent until until, shift + connection.jump, connection.encoding)); body.flush(); sent = until } else Thread.sleep(2)
             }
         }
     }

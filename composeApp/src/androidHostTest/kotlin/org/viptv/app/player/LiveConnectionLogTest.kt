@@ -40,7 +40,7 @@ class LiveConnectionLogTest : ChannelTest() {
             assertTrue(first.seconds("bytes") > 100_000 && first.seconds("open_ms") >= 0)
             assertEquals(-1.9, second.seconds("start_s"), 0.15)
             assertEquals(5.1, third.seconds("start_s"), 0.15)
-            assertEquals(listOf("kept", "0", "false"), listOf("did", "dropped_ms", "clock_restarted").map(second::getValue))
+            assertEquals(listOf("dropped", "false", "kept"), listOf(second.getValue("did"), second.getValue("clock_restarted"), third.getValue("did")))
         }
     }
 
@@ -51,6 +51,7 @@ class LiveConnectionLogTest : ChannelTest() {
             assertEquals(2, opened.size)
             val reconnected = lines().first { it["first_s"].orEmpty().startsWith("35.") }
             assertEquals(-4.9, reconnected.seconds("start_s"), 0.3)
+            assertFalse("start_s" in lines().first { it["first_s"].orEmpty().startsWith("110.") })
         }
     }
 

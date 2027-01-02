@@ -40,7 +40,15 @@ class LiveConnectionsTest : ChannelTest() {
             assertNull(viewer.liveRecovery)
             assertFalse(state.liveReconnecting || state.paused || state.playbackEnded)
             assertFalse(session.player.hasPreviousMediaItem())
-            assertEquals((0 until 30) + (28 until 60) + (58 until 61), heard.inARow().take(65))
+            assertEquals((0 until 62).toList(), heard.inARow().take(62))
+        }
+    }
+
+    @Test fun aNextConnectionInAnotherFormatPlaysFromItsStart() {
+        tunesTo(live(0 until 30), live(FragmentedMp4File.of(30, FragmentedMp4File.Index.None))) { server ->
+            watches(stepMillis = 100) { stops().isNotEmpty() || server.connections == 2 && session.player.mediaItemCount == 1 && position in 2_000..10_000 }
+            assertEquals(emptyList(), stops())
+            assertEquals(2, server.connections)
         }
     }
 
