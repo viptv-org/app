@@ -130,8 +130,9 @@ internal fun bringWindowToFront(
     if (!isFocused()) requestFocus()
 }
 
+// On Linux, AWT loads GTK on the event thread to answer a question only macOS says yes to.
 private fun requestDesktopForeground() {
-    if (!Desktop.isDesktopSupported()) return
+    if (!desktopIsMac() || !Desktop.isDesktopSupported()) return
     val desktop = Desktop.getDesktop()
     if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) {
         desktop.requestForeground(false)

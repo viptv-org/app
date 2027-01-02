@@ -50,6 +50,7 @@ private val PipSmallBand = 36.dp
 private val PipEdge = 6.dp
 private val PipCorner = 14.dp
 
+// No flush: it writes to disk on the event thread, which holds up the picture.
 @Stable
 internal class PipMemory(private val node: Preferences = Preferences.userRoot().node("org/viptv/app/picture-in-picture")) {
     var onTop by mutableStateOf(node.getBoolean("on-top", true)); private set
@@ -57,11 +58,9 @@ internal class PipMemory(private val node: Preferences = Preferences.userRoot().
     var place: PipRect?
         get() = node.get("place", null)?.split(',')?.mapNotNull(String::toIntOrNull)
             ?.takeIf { it.size == 4 && it[2] > 0 && it[3] > 0 }?.let { (x, y, width, height) -> PipRect(x, y, width, height) }
-        set(value) { if (value != null) keep { node.put("place", with(value) { "$x,$y,$width,$height" }) } }
+        set(value) { if (value != null) node.put("place", with(value) { "$x,$y,$width,$height" }) }
 
-    fun toggleOnTop() { onTop = !onTop; keep { node.putBoolean("on-top", onTop) } }
-
-    private fun keep(write: () -> Unit) { runCatching { write(); node.flush() } }
+    fun toggleOnTop() { onTop = !onTop; node.putBoolean("on-top", onTop) }
 }
 
 @Composable
