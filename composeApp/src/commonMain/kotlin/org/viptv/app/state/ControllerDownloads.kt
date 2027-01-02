@@ -34,13 +34,18 @@ private const val REMOTE_CHECK_LIMIT = 3
 
 val ApplicationController.downloads: Downloads? get() = downloadEngine
 
-internal fun ApplicationController.startDownloads() {
+internal fun ApplicationController.serveDownloads() {
     val engine = downloadEngine ?: return
     engine.resolver = HostDownloadResolver(this)
     engine.subtitleFetcher = HostDownloadSubtitles(this)
     engine.segmentFetcher = RemoteDownloadSegments(this)
     engine.languages = { profile -> mutable.value.takeIf { it.selectedProfile == profile }?.preferences?.let { DownloadLanguages(it.preferences) } }
     engine.viewer = { mutable.value.currentProfile?.id ?: mutable.value.selectedProfile }
+}
+
+internal fun ApplicationController.startDownloads() {
+    val engine = downloadEngine ?: return
+    serveDownloads()
     scope.launch { mutable.map { it.currentProfile?.id ?: it.selectedProfile }.distinctUntilChanged().collect { engine.viewerChanged() } }
     scope.launch { mutable.map { downloadOwners(it.profiles, it.profileManagement, it.localMode) }.distinctUntilChanged().collect(engine::know) }
     scope.launch { watchDownloadLimits() }

@@ -41,10 +41,11 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val launchOrigin: () -> String? = ::browserOrigin,
     downloads: org.viptv.app.downloads.Downloads? = org.viptv.app.downloads.platformDownloads(),
     internal val passwordSaver: PasswordSaver = platformPasswordSaver(),
-    internal val playbackPlatform: ClientPlatform = defaultClientPlatform()) {
+    internal val playbackPlatform: ClientPlatform = defaultClientPlatform(),
+    seed: ApplicationState = ApplicationState(starting = true)) {
     internal var tvPlaybackDiagnostics: TvPlaybackDiagnostics? = null
     internal val downloadEngine = downloads as? org.viptv.app.downloads.DownloadEngine
-    internal val mutable = MutableStateFlow(ApplicationState(starting = true))
+    internal val mutable = MutableStateFlow(seed)
     val state = mutable.asStateFlow()
     internal val deviceLink = MutableStateFlow<DeviceCodeLink?>(null)
     internal val systemSearchRequest = MutableStateFlow<SystemSearchRequest?>(null)
@@ -264,6 +265,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val reconnectWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     internal var healthProbe: Job? = null
     internal var serverCheck: Job? = null
+    internal var browsedBeside: ApplicationController? = null
+    internal var endPlaybackBeside: (() -> Job?)? = null
 
     init { startDownloads() }
 
@@ -290,6 +293,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
                         releasePlaybackSession()
                         resetLiveRequests()
                         discardStremioImport()
+                        endPlaybackBeside?.invoke()
                         connection?.close(); connection = null
                         mutable.value = ApplicationState(error = "Session expired. Sign in again.")
                     } else if (generation == current) {

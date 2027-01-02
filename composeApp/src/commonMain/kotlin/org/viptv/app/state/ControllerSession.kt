@@ -376,13 +376,14 @@ private fun ApplicationController.establish(origin: String, quietWhen: (Exceptio
     cancelDevicePairing()
     libraryImportRefresh?.cancel()
     calendarReread?.cancel(); calendarReread = null
+    val besides = endPlaybackBeside?.invoke()
     val finishing = saveLeavingProgress()
     val stopping = releaseRemotePlayback()
     val priorRemote = connection
     val priorLocal = local
     connection = null; local = null
     run({ it.copy(passkeySignIn = passkey) }) {
-        finishing?.join(); stopping?.join(); priorRemote?.retire(); priorLocal?.close()
+        besides?.join(); finishing?.join(); stopping?.join(); priorRemote?.retire(); priorLocal?.close()
         val remote = remoteFactory(origin, signInStore())
         connection = remote
         val bootstrap = try {
@@ -533,7 +534,7 @@ internal fun ApplicationController.stopSessionWork(): List<Job> {
     cancelDetailPaging()
     cancelSystemSearch()
     localProgressRetryJob?.cancel(); localProgressRetryJob = null
-    val leaving = listOfNotNull(saveLeavingProgress(), releasePlaybackSession())
+    val leaving = listOfNotNull(endPlaybackBeside?.invoke(), saveLeavingProgress(), releasePlaybackSession())
     cast.stop(); cast.attach(org.viptv.app.cast.NoCastSender)
     return leaving
 }
@@ -566,6 +567,7 @@ fun ApplicationController.signOut() = run {
     libraryImportRefresh?.cancel()
     calendarReread?.cancel(); calendarReread = null
     cancelSystemSearch()
+    endPlaybackBeside?.invoke()?.join()
     saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
     val remote = connection
@@ -601,6 +603,7 @@ internal fun ApplicationController.expireSession(remote: RemoteConnection?, devi
     cancelDiscoveryMediaTypesRefresh()
     cancelSystemSearch()
     stopReconnecting()
+    endPlaybackBeside?.invoke()
     releasePlaybackSession()
     resetLiveRequests()
     connection = null
