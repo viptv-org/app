@@ -1,5 +1,6 @@
 package org.viptv.app.player
 
+import android.net.Uri
 import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.ParserException
@@ -9,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import java.io.IOException
@@ -36,7 +38,7 @@ internal class LiveConnections(private val base: DataSource.Factory, private val
     private var newest: LiveConnection? = null
     private var playing: LiveConnection? = null
     private var left = false
-    val sources = DataSource.Factory { OpeningSource(base.createDataSource(), this) }
+    val sources = DataSource.Factory { OpeningSource(base, this) }
 
     fun follow(player: ExoPlayer, next: () -> MediaSource) {
         if (player.currentMediaItemIndex > 0) {
@@ -132,7 +134,9 @@ internal class LiveConnection(private val openedAt: Long) {
 }
 
 @UnstableApi
-private class OpeningSource(private val source: DataSource, private val connections: LiveConnections) : DataSource by source {
+private class OpeningSource(private val base: DataSource.Factory, private val connections: LiveConnections) : DataSource {
+    private var source = base.createDataSource()
+    private val listeners = ArrayList<TransferListener>()
     private val print = CRC32()
     private var missing = 0
     private var connection: LiveConnection? = null
@@ -140,7 +144,7 @@ private class OpeningSource(private val source: DataSource, private val connecti
     private var gate: LiveGate? = null
     private var finished = false
     private var rest = ByteArray(0)
-    private val raw by lazy { ByteArray(OPENING_BYTES) }
+    private var raw = ByteArray(0)
     private var reader: ExecutorService? = null
     private var reading: Future<Int>? = null
     private var heldSince = 0L
@@ -150,6 +154,7 @@ private class OpeningSource(private val source: DataSource, private val connecti
         missing = if (dataSpec.position == 0L) OPENING_BYTES else 0
         finished = false
         rest = ByteArray(0)
+        raw = ByteArray(OPENING_BYTES)
         packets.forget()
         heldSince = 0
         gate = null
@@ -212,7 +217,9 @@ private class OpeningSource(private val source: DataSource, private val connecti
     private fun arrives(gate: LiveGate): Int? {
         if (!gate.holds && reading == null) return source.read(raw, 0, raw.size)
         if (gate.holds && heldSince == 0L) heldSince = System.nanoTime()
-        val waits = reading ?: (reader ?: Executors.newSingleThreadExecutor().also { reader = it }).submit<Int> { source.read(raw, 0, raw.size) }.also { reading = it }
+        val from = source
+        val into = raw
+        val waits = reading ?: (reader ?: Executors.newSingleThreadExecutor().also { reader = it }).submit<Int> { from.read(into, 0, into.size) }.also { reading = it }
         return try {
             result(waits, if (gate.holds) LONGEST_MATCH_MS * 1_000_000 - (System.nanoTime() - heldSince) else null)
         } catch (_: TimeoutException) {
@@ -236,7 +243,12 @@ private class OpeningSource(private val source: DataSource, private val connecti
         gate = null
         val reader = reader
         this.reader = null
-        if (reader != null && reading?.isDone == false) reader.execute { runCatching { source.close() } } else source.close()
+        // Media3 may open this source again at once, and the one that is still reading can't be opened or closed yet.
+        if (reader != null && reading?.isDone == false) {
+            val left = source
+            reader.execute { runCatching { left.close() } }
+            source = base.createDataSource().also { listeners.forEach(it::addTransferListener) }
+        } else source.close()
         reading = null
         reader?.shutdown()
     }
@@ -274,6 +286,8 @@ private class OpeningSource(private val source: DataSource, private val connecti
         else -> cause.javaClass.simpleName
     }
 
+    override fun addTransferListener(transferListener: TransferListener) { listeners += transferListener; source.addTransferListener(transferListener) }
+    override fun getUri(): Uri? = source.uri
     override fun getResponseHeaders(): Map<String, List<String>> = source.responseHeaders
 }
 

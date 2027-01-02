@@ -52,6 +52,18 @@ class LiveConnectionsTest : ChannelTest() {
         }
     }
 
+    @Test fun aLoadStartedAgainWhileItsServerIsQuietKeepsItsNewConnection() {
+        fun startedOver(seconds: IntRange) = TransportStreamFile.steady(seconds, shift = -1_109)
+        tunesTo(live(1_000 until 1_012), live(startedOver(1_100 until 1_106), startedOver(1_106 until 1_108), quietMillis = 8_000),
+            live(startedOver(1_107 until 1_115), startedOver(1_115 until 1_135), quietMillis = 6_000)) { server ->
+            watches { PlayerFact.Status("Ended") in facts.snapshot() }
+            watches(stepMillis = 10) { position > 500 }
+            session.player.seekTo(0)
+            watchesOn(stepMillis = 10) { server.connections > 3 || (heard.all().lastOrNull() ?: 0) >= 1_118 }
+            assertEquals(3, server.connections)
+        }
+    }
+
     @Test fun theSoundTrackAndTheProgrammeStayWithTheNextConnection() {
         tunesTo(live(0 until 30), live(28 until 60)) { server ->
             watches(stepMillis = 100) { stops().isNotEmpty() || session.player.hasNextMediaItem() }
