@@ -30,6 +30,7 @@ internal class MpvStage {
 
     fun attach(playback: MpvPlayback) { if (playback !in playbacks) playbacks += playback }
     fun settle(playback: MpvPlayback) { if (playback.closed) playbacks -= playback }
+    var drawn: ((Window?, Long, Long) -> Unit)? = null
     val latest: MpvPlayback? get() = playbacks.lastOrNull { !it.closed }
     suspend fun awaitDrawn(window: () -> Window?) {
         withTimeoutOrNull(DrawnLimitMillis) { snapshotFlow { window()?.let(::shows) == true }.first { it } }

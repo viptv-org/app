@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.awtEventOrNull
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -132,7 +136,7 @@ private class DesktopMiniPlayer(private val pip: DesktopPip, private val window:
         awaitEachGesture {
             awaitFirstDown().consume()
             if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-            val from = MouseInfo.getPointerInfo()?.location ?: return@awaitEachGesture
+            val from = currentEvent.awtEventOrNull?.locationOnScreen ?: return@awaitEachGesture
             val start = window.place()
             held = true
             try {
@@ -147,6 +151,16 @@ private class DesktopMiniPlayer(private val pip: DesktopPip, private val window:
                 held = false
                 memory.place = window.place()
             }
+        }
+    }
+}
+
+// AWT tells the window under the mouse about a button that went down in the other window, and Compose reads that as a press.
+internal fun Modifier.ignoresPressFromOtherWindow() = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type != PointerEventType.Press) event.changes.forEach { if (it.changedToDown()) it.consume() }
         }
     }
 }

@@ -3,6 +3,7 @@ package org.viptv.app
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.awt.ComposeWindow
 import com.sun.jna.Library
+import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.NativeLong
 import com.sun.jna.Platform
@@ -48,6 +49,7 @@ internal interface DesktopX11 : Library {
         childrenReturn: PointerByReference,
         nChildrenReturn: IntByReference,
     ): Int
+    fun XChangeWindowAttributes(display: Pointer, window: NativeLong, valueMask: NativeLong, attributes: Pointer): Int
     fun XSetWindowBackground(display: Pointer, window: NativeLong, backgroundPixel: NativeLong): Int
     fun XFlush(display: Pointer): Int
     fun XFree(data: Pointer): Int
@@ -62,6 +64,7 @@ internal interface X11BackingOps {
     fun queryChildren(window: Long): List<Long>
     fun windowDepth(window: Long): Int?
     fun setWindowBackground(window: Long, pixel: Long)
+    fun keepContentOnResize(window: Long)
     fun flush()
 }
 
@@ -106,12 +109,24 @@ private class LibX11BackingOps(
         api.XSetWindowBackground(display, NativeLong(window, true), NativeLong(pixel, true))
     }
 
+    override fun keepContentOnResize(window: Long) {
+        Memory(X_SET_WINDOW_ATTRIBUTES_BYTES).use { attributes ->
+            attributes.clear()
+            attributes.setInt(BIT_GRAVITY_OFFSET, NORTH_WEST_GRAVITY)
+            api.XChangeWindowAttributes(display, NativeLong(window, true), NativeLong(CW_BIT_GRAVITY), attributes)
+        }
+    }
+
     override fun flush() {
         api.XFlush(display)
     }
 }
 
 private const val MAX_X11_TREE_WINDOWS = 64
+private const val X_SET_WINDOW_ATTRIBUTES_BYTES = 112L
+private const val BIT_GRAVITY_OFFSET = 32L
+private const val CW_BIT_GRAVITY = 1L shl 4
+private const val NORTH_WEST_GRAVITY = 1
 
 internal fun x11BackgroundPixel(color: AwtColor, depth: Int): Long {
     val r = (color.red and 0xFF).toLong()
@@ -153,6 +168,7 @@ internal fun applyX11WindowBackground(
         val depth = ops.windowDepth(handle) ?: 24
         val pixel = x11BackgroundPixel(color, depth)
         ops.setWindowBackground(handle, pixel)
+        ops.keepContentOnResize(handle)
         alreadyConfigured.add(handle)
         applied.add(handle)
     }

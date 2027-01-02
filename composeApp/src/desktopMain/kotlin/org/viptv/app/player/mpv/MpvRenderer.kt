@@ -33,7 +33,7 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
     private var failed = false
     // Strong ownership is essential: native mpv retains this function pointer.
     private val updateCallback = object : MpvNative.UpdateCallback {
-        override fun invoke(data: Pointer?) { if (!stopped.get()) { invalidate(); host.redraw() } }
+        override fun invoke(data: Pointer?) { if (!stopped.get()) host.redraw() }
     }
 
     fun start() = host.add(this)
@@ -78,7 +78,7 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
             session.applyColourOptions(MpvRenderPath.Gl)
             val context = runCatching { MpvGlxContext(interop.display, interop.shareContext, interop.screen) }.getOrNull()
             if (context != null) {
-                val presenter = MpvGlPresenter(api, session.handle, context) { if (!stopped.get()) { invalidate(); host.redraw() } }
+                val presenter = MpvGlPresenter(api, session.handle, context) { if (!stopped.get()) host.redraw() }
                 if (runCatching { presenter.start() }.isSuccess) {
                     gl = presenter; glInterop = interop; glStatus = "on"
                     return select(MpvRenderPath.Gl)
@@ -115,9 +115,15 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
         }
         if (glFrameWaiting && session.presentationAllowed && session.state.value.width > 0) {
             glFrameWaiting = false
-            framePositionMs = session.state.value.videoMs
-            generation++
+            newFrame()
         }
+    }
+
+    // Invalidating from mpv's callback instead can redraw the old image and leave the new one undrawn; mpv then waits 200 ms for it.
+    private fun newFrame() {
+        framePositionMs = session.state.value.videoMs
+        generation++
+        invalidate()
     }
 
     // Skiko records this draw and plays it back on its own GL context in the same tick, so the adopted
@@ -176,8 +182,7 @@ internal class MpvRenderer(private val session: MpvSession, private val host: Mp
         width = w; height = h
         if ((changed || first || requested != imageSubtitles) && session.presentationAllowed && session.state.value.width > 0) {
             preparedSubtitles(requested)
-            framePositionMs = session.state.value.videoMs
-            generation++
+            newFrame()
         }
     }
 

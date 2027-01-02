@@ -37,13 +37,13 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 onDispose { playback.leave(viewer); stage?.settle(playback) }
             }
             if (stage == null) MpvPlaybackEffects(playback)
-            MpvPicture(playback, viewer, modifier)
+            MpvPicture(playback, viewer, modifier, stage?.drawn)
         }
     }
 }
 
 @Composable
-private fun MpvPicture(playback: MpvPlayback, viewer: MpvViewer, modifier: Modifier) {
+private fun MpvPicture(playback: MpvPlayback, viewer: MpvViewer, modifier: Modifier, drawn: ((java.awt.Window?, Long, Long) -> Unit)?) {
     val renderer = playback.renderer
     val input = playback.input
     val session = playback.session
@@ -53,7 +53,7 @@ private fun MpvPicture(playback: MpvPlayback, viewer: MpvViewer, modifier: Modif
             renderer.image?.let { image ->
                 target.nativeCanvas.drawImageRect(image, Rect.makeWH(size.width, size.height))
                 val frame = renderer.generation
-                if (frame > 0) viewer.shown = true
+                if (frame > 0) { viewer.shown = true; drawn?.invoke(viewer.host.window, frame, System.nanoTime()) }
                 if (frame > 0 && playback.lastDrawn.getAndSet(frame) != frame) {
                     val now = System.nanoTime()
                     org.viptv.app.DesktopTorrentFrames.presented(renderer.framePositionMs, now)
