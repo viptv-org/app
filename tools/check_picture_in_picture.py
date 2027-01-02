@@ -1,10 +1,10 @@
-"""Move a playing video into the small window and back in the packaged Windows app, and drag and resize it with a real mouse.
+"""Move a playing video into the small window and back in the packaged desktop app, and end it there.
 
-Needs an interactive desktop, which hosted runners have.
+Every way to end it has to stop mpv and give up its connection to the video. On Windows the small window is
+also dragged and resized with a real mouse. Needs a desktop: hosted Windows runners have one, Linux needs Xvfb.
 """
 from ctypes import wintypes
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import argparse
 import ctypes
@@ -18,18 +18,47 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_windows_text_input import MISSING, Screen, mouse, user32
+WINDOWS = sys.platform == "win32"
+if WINDOWS:
+    from check_windows_text_input import MISSING, Screen, mouse, user32
 
 LEFT_DOWN, LEFT_UP, SMALLEST, STEPS = 2, 4, 240, 12
+ENDINGS, OPENINGS = ["main", "small", "replaced", "main-again"], 4
+ENDED = re.compile(r"^ended=(\S+)", re.MULTILINE)
 HAND_OVER = re.compile(r"^hand-over=(\S+) .*?largest_gap_ms=(\d+)", re.MULTILINE)
 
 
-class Clip(SimpleHTTPRequestHandler):
-    opened = []
+class Clip(BaseHTTPRequestHandler):
+    """Sends the start of the video at once and the rest slowly, so a player that is still there keeps its connection."""
+    video, opened, connected = b"", 0, 0
+    lock = threading.Lock()
+
+    @classmethod
+    def count(cls, opened, connected):
+        with cls.lock:
+            cls.opened += opened
+            cls.connected += connected
 
     def do_GET(self):
-        self.opened.append(self.path)
-        super().do_GET()
+        asks = self.path == "/connections"
+        body = str(Clip.connected).encode() if asks else Clip.video
+        if not asks:
+            Clip.count(1, 1)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            sent, step = len(body) if asks else len(body) // 4, max(1, len(body) // 1000)
+            self.wfile.write(body[:sent])
+            while sent < len(body):
+                time.sleep(.05)
+                self.wfile.write(body[sent:sent + step])
+                sent += step
+        except OSError:
+            pass
+        finally:
+            if not asks:
+                Clip.count(0, -1)
 
     def log_message(self, *_):
         pass
@@ -95,40 +124,46 @@ def check_mouse(shots):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path, required=True, help="Folder that holds the packaged VIPTV.exe")
+    parser.add_argument("--app", type=Path, required=True, help="The packaged app's executable")
     parser.add_argument("--ffmpeg", required=True, help="ffmpeg used only to make the test video")
     parser.add_argument("--shots", type=Path, required=True, help="Folder for screenshots and the app's output")
-    parser.add_argument("--record", action="store_true", help="Record the screen as well; this slows the app down")
+    parser.add_argument("--record", action="store_true", help="Record the Windows screen as well; this slows the app down")
     args = parser.parse_args()
     args.shots.mkdir(parents=True, exist_ok=True)
-    user32.SetProcessDPIAware()
+    if WINDOWS:
+        user32.SetProcessDPIAware()
     temporary = Path(tempfile.mkdtemp(prefix="viptv-picture-in-picture-"))
     clip, log = temporary / "clip.mkv", args.shots / "app.log"
     subprocess.run([args.ffmpeg, "-v", "error", "-nostdin", "-y",
                     "-f", "lavfi", "-i", "color=c=0xe0e0e0:s=1280x720:r=60:d=60,drawbox=x='mod(t*300,1180)':y=40:w=100:h=120:t=fill:c=0x202020",
                     "-f", "lavfi", "-i", "sine=frequency=440:duration=60", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", str(clip)], check=True)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Clip, directory=str(temporary)))
+    Clip.video = clip.read_bytes()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Clip)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    environment = {**os.environ, "LOCALAPPDATA": str(temporary), "VIPTV_PIP_SMOKE_TEST": f"http://127.0.0.1:{server.server_port}/{clip.name}",
-                   "VIPTV_PIP_SMOKE_REPORT": str(args.shots / "report.txt"), "VIPTV_PIP_SMOKE_HANDS_SECONDS": "9"}
+    environment = {**os.environ, "LOCALAPPDATA": str(temporary), "HOME": str(temporary), "VIPTV_PIP_SMOKE_TEST": f"http://127.0.0.1:{server.server_port}/{clip.name}",
+                   "VIPTV_PIP_SMOKE_REPORT": str(args.shots / "report.txt"), "VIPTV_PIP_SMOKE_HANDS_SECONDS": "9" if WINDOWS else "0"}
     recorder = None
     if args.record:
         recorder = subprocess.Popen([args.ffmpeg, "-v", "error", "-y", "-f", "gdigrab", "-framerate", "60", "-i", "desktop", "-c:v", "libx264",
                                      "-preset", "ultrafast", "-qp", "14", str(args.shots / "screen.mkv")], stdin=subprocess.PIPE)
     with log.open("wb") as output:
-        process = subprocess.Popen([str(args.app.resolve() / "VIPTV.exe")], env=environment, stdout=output, stderr=output)
+        process = subprocess.Popen([str(args.app.resolve())], env=environment, stdout=output, stderr=output)
     report, problems = args.shots / "report.txt", []
     try:
         deadline = time.monotonic() + 90
-        while time.monotonic() < deadline and process.poll() is None and not (report.is_file() and "hands" in report.read_text().splitlines()):
+        while WINDOWS and time.monotonic() < deadline and process.poll() is None and not (report.is_file() and "hands" in report.read_text().splitlines()):
             time.sleep(.1)
-        problems = check_mouse(args.shots) if small_window() else ["the small window did not open"]
-        code = process.wait(timeout=60)
+        if WINDOWS:
+            problems = check_mouse(args.shots) if small_window() else ["the small window did not open"]
+        code = process.wait(timeout=90)
     except subprocess.TimeoutExpired:
         code = None
     finally:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        if WINDOWS:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        else:
+            process.kill()
         if recorder:
             recorder.communicate(b"q", timeout=30)
     told = report.read_text() if report.is_file() else ""
@@ -137,10 +172,13 @@ def main():
         problems.append(f"the app ended with {code}")
     if len(HAND_OVER.findall(told)) != 4:
         problems.append("not every move was measured")
-    print(f"the video was opened {len(Clip.opened)} time(s)")
-    if len(Clip.opened) != 1:
+    if ENDED.findall(told) != ENDINGS:
+        problems.append("not every way to end the video stopped it")
+    print(f"the video was opened {Clip.opened} time(s) for {OPENINGS} playbacks")
+    if Clip.opened != OPENINGS:
         problems.append("moving the picture opened the video again")
-    problems += sorted(set(MISSING.findall(log.read_text(encoding="utf-8", errors="replace"))))
+    if WINDOWS:
+        problems += sorted(set(MISSING.findall(log.read_text(encoding="utf-8", errors="replace"))))
     for problem in problems:
         print("FAIL:", problem)
     if problems:

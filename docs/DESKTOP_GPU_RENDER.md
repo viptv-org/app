@@ -16,7 +16,9 @@ It stays opt-in until a hardware GPU and an HDR display qualify it (see below).
 
 The GL path has no picture in picture: its textures belong to one window's context, so the button is absent.
 `VIPTV_PIP_SMOKE_TEST=<video>` opens the app with that video, moves it into the small window and back twice, and
-prints the longest gap between new frames for each move (`VIPTV_PIP_SMOKE_REPORT=<file>` also writes them).
+prints the longest gap between new frames for each move (`VIPTV_PIP_SMOKE_REPORT=<file>` also writes them). It then
+ends the video from each window and by starting another one, and fails when mpv still runs afterwards.
+`tools/check_picture_in_picture.py` runs it on a packaged app and also checks the connections to the video.
 
 ## Choosing a path
 

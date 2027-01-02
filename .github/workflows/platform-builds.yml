@@ -310,6 +310,19 @@ jobs:
           curl -fsSL --retry 3 -o "$previous" 'https://github.com/viptv-org/app/releases/download/prerelease-2026-12-29-2e50108/viptv-desktop-linux-amd64-0.1.5401%2B2e50108.deb'
           echo "424d97577c4aabbd4ef72b8f58fc1e278ea82e685cda0fa317200e25f6c766fa  $previous" | sha256sum -c -
           python3 tools/verify_linux_deb.py --deb composeApp/build/desktop-release/*.deb --previous-deb "$previous" --scenario 'debian 13 desktop'
+      - name: Move the playing video between the packaged Linux windows
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          sudo apt-get install -y -q ffmpeg
+          xvfb-run -a -s '-screen 0 1600x900x24' python3 tools/check_picture_in_picture.py \
+            --app composeApp/build/native-image/bin/VIPTV --ffmpeg ffmpeg --shots "$RUNNER_TEMP/linux-picture-in-picture"
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Linux'
+        with:
+          name: linux-picture-in-picture
+          path: ${{ runner.temp }}/linux-picture-in-picture
+          if-no-files-found: ignore
       - name: Play the packaged Windows runtime
         if: runner.os == 'Windows'
         shell: bash
@@ -336,7 +349,7 @@ jobs:
         shell: bash
         timeout-minutes: 5
         run: |
-          python tools/check_windows_picture_in_picture.py --app composeApp/build/native-image \
+          python tools/check_picture_in_picture.py --app composeApp/build/native-image/VIPTV.exe \
             --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --shots "$RUNNER_TEMP/windows-picture-in-picture"
       - uses: actions/upload-artifact@v7
         if: always() && runner.os == 'Windows'

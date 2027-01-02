@@ -6,15 +6,21 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Window
+import java.net.Socket
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.system.exitProcess
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.mpv.MpvSession
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
@@ -22,6 +28,16 @@ import org.viptv.app.state.endPlayback
 import org.viptv.app.updates.AppWithUpdates
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
+
+private const val CLOSED_MILLIS = 5_000L
+
+private suspend fun openConnections(uri: String): Int? = if (!uri.startsWith("http")) null else withContext(Dispatchers.IO) {
+    val server = URI(uri)
+    Socket(server.host, server.port).use { socket ->
+        socket.getOutputStream().write("GET /connections HTTP/1.0\r\n\r\n".encodeToByteArray())
+        socket.getInputStream().readBytes().decodeToString().substringAfterLast("\r\n").trim().toInt()
+    }
+}
 
 private class DrawnFrame(val window: Window?, val frame: Long, val atNanos: Long)
 
@@ -68,11 +84,38 @@ internal fun verifyPackagedPictureInPicture(uri: String) {
                         "long_gaps=${drawn.distinctBy { it.frame }.zipWithNext().filter { (one, two) -> two.atNanos - one.atNanos > 50_000_000 }.joinToString { (one, two) -> "${(one.atNanos - asked) / 1_000_000}+${(two.atNanos - one.atNanos) / 1_000_000}" }} windows=${drawn.map { it.window }.distinct().size}")
                 }
                 try {
-                    val player = pip.main
+                    val stage = checkNotNull(desktop.stage)
+                    fun start(title: String) {
+                        val player = pip.main
+                        player.firstFrameSeen = false
+                        player.mutable.value = player.state.value.copy(screen = Screen.Player, playerReturn = Screen.Library, playback = PlaybackInput(title, uri), presentation = null,
+                            sourceTitle = Card(MediaIdentity(title, "movie", emptyList()), provider_id = "fixture", title = title, badges = emptyList()))
+                    }
+                    suspend fun presented(): MpvSession {
+                        withTimeout(20_000) { pip.main.state.first { it.presentation != null } }
+                        return checkNotNull(stage.latest).session
+                    }
+                    suspend fun play(title: String): MpvSession { start(title); return presented() }
+                    suspend fun openSmall() {
+                        checkNotNull(desktop.open)()
+                        withTimeout(10_000) { snapshotFlow { pip.playing != null && pip.main !== pip.playing }.first { it } }
+                        delay(1_000)
+                    }
+                    suspend fun ends(how: String, session: MpvSession, others: Int = 0, end: () -> Unit) {
+                        val asked = System.nanoTime()
+                        end()
+                        fun millis() = (System.nanoTime() - asked) / 1_000_000
+                        checkNotNull(withTimeoutOrNull(CLOSED_MILLIS) { session.closed.await() }) { "$how: mpv still runs after $CLOSED_MILLIS ms" }
+                        val closed = millis()
+                        while (openConnections(uri).let { it != null && it != others }) {
+                            check(millis() < CLOSED_MILLIS) { "$how: ${openConnections(uri)} connections to the video are open, expected $others" }
+                            delay(50)
+                        }
+                        tell("ended=$how mpv_closed_ms=$closed connection_gone_ms=${millis()}")
+                    }
                     delay(1_500)
-                    player.mutable.value = player.state.value.copy(screen = Screen.Player, playerReturn = Screen.Library, playback = PlaybackInput("fixture", uri),
-                        sourceTitle = Card(MediaIdentity("fixture", "movie", emptyList()), provider_id = "fixture", title = "Fixture", badges = emptyList()))
-                    withTimeout(20_000) { player.state.first { it.presentation != null } }
+                    val first = play("Fixture")
+                    val player = pip.main
                     delay(1_500)
                     repeat(2) { turn ->
                         handOver("open-${turn + 1}", { desktop.open?.invoke() }) { pip.playing != null && pip.main !== pip.playing }
@@ -90,9 +133,18 @@ internal fun verifyPackagedPictureInPicture(uri: String) {
                         handOver("return-${turn + 1}", { pip.openPlayer() }) { pip.playing == null }
                         check(pip.main === player && player.state.value.screen == Screen.Player)
                     }
-                    val sessions = checkNotNull(desktop.stage).playbacks.map { it.session }
-                    player.endPlayback()
-                    withTimeout(10_000) { sessions.forEach { it.closed.await() } }
+                    ends("main", first) { player.endPlayback() }
+                    val second = play("Closed in the small window")
+                    openSmall()
+                    ends("small", second) { pip.close() }
+                    check(pip.playing == null && pip.main.state.value.screen == Screen.Library)
+                    val third = play("Replaced")
+                    openSmall()
+                    ends("replaced", third, others = 1) { start("Another title") }
+                    val fourth = presented()
+                    check(pip.playing == null && !fourth.closed.isCompleted)
+                    check(openConnections(uri).let { it == null || it == 1 }) { "the replaced video is still connected" }
+                    ends("main-again", fourth) { pip.main.endPlayback() }
                     tell("passed")
                 } catch (error: Throwable) { failure = error; tell("failed=$error") }
                 finally { exitApplication() }

@@ -49,10 +49,7 @@ private class MpvWindowHost(override val window: Window) : MpvRenderHost {
         val original = requireNotNull(target.renderDelegate)
         target.renderDelegate = object : SkikoRenderDelegate {
             override fun onRender(canvas: Canvas, width: Int, height: Int, nanoTime: Long) {
-                while (true) {
-                    val task = cleanup.poll() ?: break
-                    task()
-                }
+                cleanUp()
                 renderers.forEach { it.prepare() }
                 original.onRender(canvas, width, height, nanoTime)
             }
@@ -71,6 +68,9 @@ private class MpvWindowHost(override val window: Window) : MpvRenderHost {
         renderers.toList().forEach { it.close() }
         closed = true
         if (cleanup.isNotEmpty()) layer?.renderImmediately()
+        // A window that is going away no longer renders.
+        cleanUp()
         layer = null
     }
+    private fun cleanUp() { while (true) cleanup.poll()?.invoke() ?: break }
 }
