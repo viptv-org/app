@@ -318,6 +318,19 @@ jobs:
           python tools/check_windows_playback.py --app composeApp/build/native-image \
             --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --mpv build/mpv-windows/tools/mpv.exe \
             --runtime build/mpv-windows/runtime --json-out "$RUNNER_TEMP/windows-playback.json"
+      - name: Type, paste and scroll in the packaged Windows app
+        if: runner.os == 'Windows'
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          python tools/check_windows_text_input.py --app composeApp/build/native-image \
+            --shots "$RUNNER_TEMP/windows-text-input" --json-out "$RUNNER_TEMP/windows-text-input.json"
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Windows'
+        with:
+          name: windows-text-input
+          path: ${{ runner.temp }}/windows-text-input
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         if: always() && runner.os == 'Windows'
         with:

@@ -608,6 +608,11 @@ installs and uninstalls the package, and confirms the running window's
 `WM_CLASS` under Xvfb. `platform-builds` runs it on the Linux and Windows
 builders.
 
+`tools/check_windows_text_input.py` opens every sign-in option in the packaged
+Windows app and fails the build unless typing, Ctrl+V and the mouse wheel work.
+AWT looks these paths up through JNI, and the build's own window trace sends no
+input, so their entries live in `composeApp/graalvm/payload`.
+
 ### Linux install
 
 `tools/install_desktop_linux.sh <viptv-N.tar.gz | update.json URL>` installs
