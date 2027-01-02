@@ -402,6 +402,8 @@ sealed interface PlayerFact {
     // What the renderer actually holds, in title coordinates. A renderer that cannot tell sends nothing.
     data class Buffered(val ranges: List<BufferedRange>) : PlayerFact
     data class Status(val name: String) : PlayerFact
+    // Paused or resumed from outside the app while waiting, which Status cannot tell.
+    data class PauseChanged(val paused: Boolean) : PlayerFact
     // The renderer's own share of the buffer it needs before a first frame; a renderer without that measure sends nothing.
     data class Startup(val fraction: Float) : PlayerFact
     // Sent while waiting. fed: the renderer holds enough media to play on; decoded is null where it cannot be counted.

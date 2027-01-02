@@ -114,6 +114,57 @@ class GatewayFilmFailureTest : SeekingTest() {
         } finally { surface.release(); texture.release() }
     }
 
+    @Test fun aPauseWhileTheFilmIsBufferingIsKeptWhenItOpensAgain() = plays {
+        val texture = SurfaceTexture(0)
+        val surface = Surface(texture)
+        try {
+            film {
+                player.setVideoSurface(surface)
+                playsPastTheFirstParts()
+                runsOutOfParts()
+                player.pause()
+                assertEquals(true, viewer.state.value.paused)
+                player.clearVideoSurface()
+                decoder.fails()
+                serves(PARTS)
+                idleUntil { player.playerError != null }
+                repeat(20) { settles() }
+                assertEquals(1, asked.snapshot().size)
+                player.setVideoSurface(surface)
+                idleUntil { asked.snapshot().size == 2 }
+            }
+            film {
+                idleUntil { grows(); player.playbackState == Player.STATE_READY || player.currentPosition > 0 }
+                assertEquals(false, player.playWhenReady, "the film plays on after it was paused")
+            }
+        } finally { surface.release(); texture.release() }
+    }
+
+    @Test fun aPauseFromOutsideTheAppCountsWhileTheFilmIsBuffering() = plays {
+        film {
+            playsPastTheFirstParts()
+            runsOutOfParts()
+            saved.clear()
+            player.pause()
+            assertEquals(true, viewer.state.value.paused)
+            idleUntil { shown() in saved.snapshot() }
+            player.play()
+            assertEquals(false, viewer.state.value.paused)
+            session.pause()
+            assertEquals(false, viewer.state.value.paused, "the app's own pause is not the viewer's")
+            session.play()
+            player.pause()
+            assertEquals(true, viewer.state.value.paused)
+            assertEquals(Player.STATE_BUFFERING, player.playbackState)
+        }
+    }
+
+    private fun Playing.serves(parts: Int) { served[input.uri.substringAfterLast('/')] = playlist(dropped until parts) }
+    private fun Playing.runsOutOfParts() {
+        serves(14)
+        playsUntil { player.playbackState == Player.STATE_BUFFERING && shown() >= 14 * PART_SECONDS * 1_000 - 1_000 }
+    }
+
     private fun Playing.shown() = facts.snapshot().filterIsInstance<PlayerFact.Progress>().lastOrNull()?.positionMillis ?: input.timelineOffsetMillis
     private fun Playing.settles() { session.progress(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
     private fun Playing.droppedMillis() = player.currentTimeline.getWindow(0, Timeline.Window()).positionInFirstPeriodMs

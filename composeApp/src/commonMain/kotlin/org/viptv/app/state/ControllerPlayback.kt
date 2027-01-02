@@ -486,6 +486,10 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         return
     }
     if (fact is PlayerFact.Working) return watchPlaybackStall(fact)
+    if (fact is PlayerFact.PauseChanged) {
+        if (mutable.value.playback != null && mutable.value.paused != fact.paused) setPlaybackPaused(fact.paused)
+        return
+    }
     if (fact is PlayerFact.Presentation && !firstFrameSeen) {
         confirmEpisodeSwitch(mutable.value.playback)
         presentedPlayback = mutable.value.presentedPlayback()
