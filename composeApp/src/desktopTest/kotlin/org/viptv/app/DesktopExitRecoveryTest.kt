@@ -78,7 +78,7 @@ class DesktopExitRecoveryTest {
         try {
             val first = harness.openAndPlay(60_000)
             assertEquals(listOf("movie" to 60_000L), harness.progress.toList())
-            harness.clock.act { DesktopExitHost(harness.controller) {}.prepareToExit() }
+            harness.clock.act { DesktopExitHost({ listOf(harness.controller) }) {}.prepareToExit() }
 
             val second = harness.openAndPlay(120_000)
             assertTrue(second !== first)

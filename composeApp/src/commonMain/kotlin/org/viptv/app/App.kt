@@ -86,6 +86,7 @@ fun App(
     toggleBrowserFullscreen: (() -> Unit)? = null,
     browserPictureInPicture: Boolean = false,
     toggleBrowserPictureInPicture: (() -> Unit)? = null,
+    openDesktopPictureInPicture: (() -> Unit)? = null,
 ) {
     org.viptv.app.images.ConfigureImageLoading(imageDiagnostics)
     val scope = rememberCoroutineScope()
@@ -93,11 +94,11 @@ fun App(
     val playerSessions = LocalPlayerSessions.current
     val playerSession = remember(controller) { playerSessions?.invoke(controller, scope) }
     DisposableEffect(playerSession) { onDispose { playerSession?.close() } }
-    val state by controller.state.collectAsState()
-    val deviceLink by controller.deviceLink.collectAsState()
-    val systemSearch by controller.systemSearchRequest.collectAsState()
-    val heldSession by controller.heldSession.collectAsState()
-    val kidsLast by controller.kidsLast.collectAsState()
+    val state by controller.state.collectOwnState()
+    val deviceLink by controller.deviceLink.collectOwnState()
+    val systemSearch by controller.systemSearchRequest.collectOwnState()
+    val heldSession by controller.heldSession.collectOwnState()
+    val kidsLast by controller.kidsLast.collectOwnState()
     val signInOnly = signInOnly(heldSession, kidsLast)
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
@@ -120,7 +121,7 @@ fun App(
     val watchOnTvState = LocalWatchOnTv.current ?: rememberWatchOnTvState()
     val watchOnTvPlatform = rememberWatchOnTvAvailable()
     var remoteOpen by remember { mutableStateOf(false) }
-    val castState by controller.cast.state.collectAsState()
+    val castState by controller.cast.state.collectOwnState()
     val castAllowed = !television && !desktopChrome
     LaunchedEffect(controller, castAllowed) { controller.allowCast(castAllowed) }
     val castUi = remember(castState, controller, castAllowed) { if (castAllowed) org.viptv.app.cast.CastUi(castState, controller.cast, controller::castChannel) else null }
@@ -364,7 +365,7 @@ fun App(
                         else -> null
                     },
                     pictureInPicture = browser && browserPictureInPicture,
-                    togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else null)
+                    togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else openDesktopPictureInPicture)
                 else -> org.viptv.app.components.BelowTvBanner(tvBanner, offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top),
                     enter = { !tvTabFocus.headerFocused && corner?.enter() == true || enterNotice() },
                     leave = { tvTabFocus.tab.requestPlacedFocus() || corner?.enter() == true || tvTabFocus.enterPage() }) {

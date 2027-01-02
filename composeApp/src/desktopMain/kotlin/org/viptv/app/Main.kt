@@ -11,6 +11,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.awt.Dimension
 import java.io.File
 import kotlin.system.exitProcess
@@ -18,15 +19,24 @@ import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
+import org.viptv.app.features.player.LocalPlayerKeep
+import org.viptv.app.features.player.PlayerKeep
 import org.viptv.app.player.DesktopMediaSessions
+import org.viptv.app.player.mpv.LocalMpvStage
+import org.viptv.app.player.mpv.MpvStage
+import org.viptv.app.player.mpv.MpvStageContent
+import org.viptv.app.player.mpv.mpvGlRequested
 import org.viptv.app.player.playbackAwakeKeeper
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
 import org.viptv.app.state.SourceMemory
+import org.viptv.app.state.collectOwnState
+import org.viptv.app.state.foregroundObserver
 import org.viptv.app.state.navigate
 import org.viptv.app.state.openSettingsSection
 import org.viptv.app.state.reopenAfterUpdate
 import org.viptv.app.state.reopenRoute
+import org.viptv.app.state.restore
 import org.viptv.app.updates.AppWithUpdates
 import org.viptv.app.updates.DesktopExitHost
 import org.viptv.app.updates.DesktopUpdateEffects
@@ -69,29 +79,40 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
     val windowState = rememberWindowState(width = 1100.dp, height = 720.dp)
     val mac = remember { System.getProperty("os.name").startsWith("Mac") }
     val scope = rememberCoroutineScope()
-    val controller = remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
+    val stage = remember { if (mpvGlRequested()) null else MpvStage() }
+    var mainWindow by remember { mutableStateOf<java.awt.Window?>(null) }
+    var smallWindow by remember { mutableStateOf<java.awt.Window?>(null) }
+    val pip = remember {
+        DesktopPip(scope, ApplicationController(scope.childScope(), remoteFactory = offMainRemoteFactory)) { side ->
+            stage?.awaitDrawn { if (side == PipSide.Main) mainWindow else smallWindow }
+        }
+    }
+    val keep = remember { PlayerKeep() }
+    val controller = pip.main
+    val currentController = rememberUpdatedState(controller)
     var visible by remember { mutableStateOf(true) }
     val playerKeys = remember { DesktopPlayerKeyHost() }
+    val pipKeys = remember { DesktopPlayerKeyHost() }
     val updates = remember {
-        desktopUpdates(scope, File(desktopDataDirectory(), "viptv-experiment"), DesktopExitHost(controller, ::exitApplication),
-            feeds = controller::updateFeeds)?.also { found ->
-            found.updater.currentRoute = controller::reopenRoute
+        desktopUpdates(scope, File(desktopDataDirectory(), "viptv-experiment"), DesktopExitHost(pip::controllers, ::exitApplication),
+            feeds = { pip.main.updateFeeds(it) })?.also { found ->
+            found.updater.currentRoute = { pip.main.reopenRoute() }
             found.updater.takeReopenRoute()?.let(controller::reopenAfterUpdate)
         }
     }
-    val gracefulExit = remember(controller, scope) {
-        DesktopGracefulExit(controller, scope, 3_000,
+    val gracefulExit = remember(pip, scope) {
+        DesktopGracefulExit(pip::controllers, scope, 3_000,
             windowClose = { updates?.updater.windowClose() },
             awaitInstall = { updates?.updater?.state?.first { !showUpdatingScreen(it.status) } },
             hide = { visible = false; playbackAwakeKeeper().releaseAll(); DesktopMediaSessions.releaseAll() },
             exit = { exitApplication() }).also(created)
     }
     val requestClose = gracefulExit::requestClose
-    val openSettings = { if (controller.state.value.screen != Screen.Settings) controller.navigate(Screen.Settings) }
-    val openAbout = { controller.openSettingsSection("About") }
+    val openSettings = { with(currentController.value) { if (state.value.screen != Screen.Settings) navigate(Screen.Settings) } }
+    val openAbout = { currentController.value.openSettingsSection("About") }
     val desktopHandlers = remember(mac) { if (mac) macDesktopHandlers() else null }
     if (desktopHandlers != null) {
-        DisposableEffect(desktopHandlers, controller) {
+        DisposableEffect(desktopHandlers) {
             installMacDesktopHandlers(desktopHandlers, gracefulExit::requestQuit, openAbout, openSettings)
             onDispose { clearMacDesktopHandlers(desktopHandlers) }
         }
@@ -100,11 +121,14 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
     val updateStatus = updateState?.status
     val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
     val fullscreenShortcut = remember { DesktopFullscreenShortcut() }
+    stage?.let { MpvStageContent(it) }
     DesktopAppWindow(requestClose, "VIPTV", windowState, framed = !mac, visible = visible,
         onPreviewKeyEvent = { event -> fullscreenShortcut.handle(event, mac) || updating },
         onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
         val base = remember { desktopDataDirectory() }
+        DisposableEffect(window) { mainWindow = window; onDispose { mainWindow = null } }
+        DesktopControllerLifecycle(pip, "$base/viptv-experiment/local.sqlite")
         LaunchedEffect(window) {
             windowState.isMinimized = false; window.toFront()
             window.minimumSize = Dimension(420, 360)
@@ -124,13 +148,19 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
         val maximize = { placement.maximize(currentBounds()) }
         LaunchedEffect(windowState.placement) { placement.rememberResting() }
         val toggleFullscreen = { placement.toggleFullscreen(currentBounds()) }
-        SideEffect { fullscreenShortcut.toggle = toggleFullscreen }
+        SideEffect {
+            fullscreenShortcut.toggle = toggleFullscreen
+            pip.leaveFullscreen = { if (placement.fullscreen) { toggleFullscreen(); awaitRestingWindow(mac) } }
+            pip.bringMainForward = { windowState.isMinimized = false; bringWindowToFront(window) }
+            pip.smallFocused = { smallWindow?.isFocused == true }
+        }
         val minimize = { windowState.isMinimized = true }
         val controls = DesktopWindowControls(minimize = minimize, maximize = maximize,
             close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen,
             doubleClickTitleBar = { doubleClickTitleBar(if (mac) macTitleBarDoubleClick() else TitleBarDoubleClick.Maximize, minimize, maximize) })
-        updates?.let { DesktopUpdateEffects(it, controller, window) }
-        val state by controller.state.collectAsState()
+        updates?.let { DesktopUpdateEffects(it, controller, pip.playing != null, window) }
+        val state by controller.state.collectOwnState()
+        val playingKeys = if (pip.playing != null) pipKeys else playerKeys
         if (mac) {
             val menuActions = DesktopMenuActions(
                 requestClose = requestClose,
@@ -140,25 +170,43 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
                 focusSearch = { bringWindowToFront(window); playerKeys.focusSearch?.invoke() },
                 openAbout = openAbout,
                 openSettings = openSettings,
-                playPause = { playerKeys.togglePlayPause?.invoke() },
-                skipBackward = { playerKeys.skipBackward?.invoke() },
-                skipForward = { playerKeys.skipForward?.invoke() },
+                playPause = { playingKeys.togglePlayPause?.invoke() },
+                skipBackward = { playingKeys.skipBackward?.invoke() },
+                skipForward = { playingKeys.skipForward?.invoke() },
                 textCommand = { command -> dispatchDesktopTextCommand(window, command) },
             )
             DesktopWindowMenuBar(desktopApplicationMenus(state.screen, controls.fullscreen), menuActions::perform)
         }
-        CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
+        CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys, LocalMpvStage provides stage, LocalPlayerKeep provides keep) {
             org.viptv.app.player.mpv.MpvWindow(window) {
-                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { controller.updatePromptAllowed(updateState?.asked == true) },
+                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { pip.playing == null && controller.updatePromptAllowed(updateState?.asked == true) },
                     updatingChrome = {
                         DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { DesktopWindowOnlyTitleBar(mac, controls) }
                     }) {
-                    DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
+                    DesktopShell(controller, globalBack, mac, controls, manageControllerLifecycle = false, openPictureInPicture = if (stage != null) pip::open else null,
                         defaultServer = remember { desktopDefaultServer() },
                         titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
                 }
             }
         }
+    }
+    if (stage != null) pip.playing?.let { playing ->
+        key(playing) {
+            DesktopPipWindow(pip, playing, stage, keep, remember { PipMemory() }, pipKeys, mainWindow, visible,
+                onPreviewKeyEvent = { updating }, opened = { smallWindow = it })
+        }
+    }
+}
+
+@Composable
+private fun DesktopControllerLifecycle(pip: DesktopPip, localDatabase: String) {
+    LaunchedEffect(pip) { pip.main.restore(localDatabase) }
+    DisposableEffect(pip) { onDispose { pip.disconnect() } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(pip.main, lifecycle) {
+        val observer = pip.main.foregroundObserver()
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 }
 

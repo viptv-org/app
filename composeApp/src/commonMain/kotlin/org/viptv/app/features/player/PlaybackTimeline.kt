@@ -75,20 +75,20 @@ internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> U
     }
 }
 
-private fun PointerInputScope.fractionAt(x: Float, width: Int, rightToLeft: Boolean): Float {
-    val inset = SeekPreviewInset.toPx()
+private fun PointerInputScope.fractionAt(x: Float, width: Int, rightToLeft: Boolean, edge: Dp = SeekPreviewInset): Float {
+    val inset = edge.toPx()
     val fraction = ((x - inset) / (width - inset * 2).coerceAtLeast(1f)).coerceIn(0f, 1f)
     return if (rightToLeft) 1f - fraction else fraction
 }
 
-private suspend fun PointerInputScope.seekGestures(rightToLeft: Boolean, rootX: (Offset) -> Float, held: (Boolean) -> Unit,
-    follow: (Float?) -> Unit, release: (Float) -> Unit) = awaitEachGesture {
+internal suspend fun PointerInputScope.seekGestures(rightToLeft: Boolean, rootX: (Offset) -> Float, held: (Boolean) -> Unit,
+    follow: (Float?) -> Unit, edge: Dp = SeekPreviewInset, release: (Float) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown()
     down.consume()
     // The time labels change width during a drag, which moves the bar under a finger that rests.
     val left = rootX(Offset.Zero)
     val width = size.width
-    fun aimed(change: PointerInputChange) = fractionAt(rootX(change.position) - left, width, rightToLeft)
+    fun aimed(change: PointerInputChange) = fractionAt(rootX(change.position) - left, width, rightToLeft, edge)
     held(true)
     try {
         val start = if (down.type == PointerType.Mouse) down

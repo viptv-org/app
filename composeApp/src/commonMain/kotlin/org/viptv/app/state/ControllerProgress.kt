@@ -91,6 +91,11 @@ internal suspend fun ApplicationController.closeForExit(timeoutMillis: Long, onE
     onExit()
 }
 
+internal suspend fun List<ApplicationController>.closeForExit(timeoutMillis: Long, onExit: () -> Unit) {
+    coroutineScope { forEach { launch { it.closeForExit(timeoutMillis) {} } } }
+    onExit()
+}
+
 internal fun ApplicationController.saveLeavingProgress(acceptedNext: Boolean = false): Job? {
     if (completionSeen) return progressJob
     val watched = acceptedNext || leavingInEndCredits()

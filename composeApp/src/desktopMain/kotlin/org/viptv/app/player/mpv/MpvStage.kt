@@ -3,14 +3,21 @@ package org.viptv.app.player.mpv
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.player.*
 import java.awt.Window
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+
+private const val DrawnLimitMillis = 1_500L
+// A window draws before the system shows it.
+private const val MappedMillis = 80L
 
 internal val LocalMpvStage = staticCompositionLocalOf<MpvStage?> { null }
 
@@ -23,6 +30,11 @@ internal class MpvStage {
 
     fun attach(playback: MpvPlayback) { if (playback !in playbacks) playbacks += playback }
     fun settle(playback: MpvPlayback) { if (playback.closed) playbacks -= playback }
+    val latest: MpvPlayback? get() = playbacks.lastOrNull { !it.closed }
+    suspend fun awaitDrawn(window: () -> Window?) {
+        withTimeoutOrNull(DrawnLimitMillis) { snapshotFlow { window()?.let(::shows) == true }.first { it } }
+        delay(MappedMillis)
+    }
     fun shows(window: Window): Boolean = playbacks.any { playback -> playback.viewers.any { it.host.window === window && it.shown } }
 }
 

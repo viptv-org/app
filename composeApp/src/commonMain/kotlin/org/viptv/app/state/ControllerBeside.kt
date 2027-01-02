@@ -66,6 +66,11 @@ internal fun ApplicationController.endPlayback(): Job? {
     return scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { endings.joinAll() } }
 }
 
+internal fun ApplicationController.playbackEndedBeside(live: Boolean) {
+    endPlaybackBeside = null
+    afterPlayback(live)
+}
+
 internal fun ApplicationController.retire(): Job {
     browsedBeside = null
     endPlaybackBeside = null
