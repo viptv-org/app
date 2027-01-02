@@ -331,6 +331,19 @@ jobs:
           name: windows-text-input
           path: ${{ runner.temp }}/windows-text-input
           if-no-files-found: ignore
+      - name: Move the playing video between the packaged Windows windows
+        if: runner.os == 'Windows'
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          python tools/check_windows_picture_in_picture.py --app composeApp/build/native-image \
+            --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --shots "$RUNNER_TEMP/windows-picture-in-picture"
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'Windows'
+        with:
+          name: windows-picture-in-picture
+          path: ${{ runner.temp }}/windows-picture-in-picture
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         if: always() && runner.os == 'Windows'
         with:
