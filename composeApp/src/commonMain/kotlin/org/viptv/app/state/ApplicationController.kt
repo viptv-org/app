@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.viptv.app.components.useArtworkMemory
 import org.viptv.app.connection.*
+import org.viptv.app.player.LastLivePicture
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.SubtitlePicks
 import org.viptv.app.player.TvPlaybackDiagnostics
@@ -203,6 +204,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveRecovery: LiveRecovery? = null
     internal var liveRecoveryJob: Job? = null
     internal var liveStream: LiveStream? = null
+    internal var lastLivePicture = LastLivePicture()
     internal var liveSteady: SteadyPlay? = null
     internal val suspended = MutableStateFlow(false)
     internal val liveFailoverTried = mutableSetOf<String>()
