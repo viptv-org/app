@@ -219,6 +219,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         input.tvPlaybackAttempt = diagnostic?.apply { admitted(input.tvDelivery(lease, downloaded = download != null, localStore = localStoreOpen)) }
         carryViewing(input, viewing)
     }
+    if (input.live) input.lastLivePicture = lastLivePictureOf(source.id)
     input.stableFileTracks = lease?.gateway != true && !input.live && !input.isHlsPlaylist()
     input.selectedAudioLanguage = opened.selectedAudioLanguage
     input.gatewaySubtitleLease = opened.gatewaySubtitleLease

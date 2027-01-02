@@ -23,6 +23,8 @@ class PlaybackStats(private val time: TimeSource = TimeSource.Monotonic) {
         val audioDecoder: String? = null,
         val subtitleRenderer: String? = null,
         val subtitleFailure: String? = null,
+        val liveJoins: Int = 0,
+        val liveJoin: LiveJoin? = null,
     )
 
     private val window = MutableStateFlow(Window())
@@ -52,9 +54,11 @@ class PlaybackStats(private val time: TimeSource = TimeSource.Monotonic) {
         it.copy(reported = true, subtitleRenderer = renderer.decoderName(), subtitleFailure = failure?.decoderName())
     }
 
+    internal fun liveJoined(join: LiveJoin) = window.update { it.copy(reported = true, liveJoins = it.liveJoins + 1, liveJoin = join) }
+
     fun drain(): JsonObject? {
         val now = time.markNow()
-        val previous = window.getAndUpdate { it.copy(rebuffers = 0, rebufferMillis = 0, droppedFrames = 0, stalledSince = it.stalledSince?.let { now }) }
+        val previous = window.getAndUpdate { it.copy(rebuffers = 0, rebufferMillis = 0, droppedFrames = 0, liveJoins = 0, liveJoin = null, stalledSince = it.stalledSince?.let { now }) }
         if (!previous.reported) return null
         val ongoing = previous.stalledSince?.let { (it.elapsedNow() - now.elapsedNow()).inWholeMilliseconds } ?: 0
         return buildJsonObject {
@@ -68,6 +72,13 @@ class PlaybackStats(private val time: TimeSource = TimeSource.Monotonic) {
             previous.audioDecoder?.let { put("audio_decoder", it) }
             previous.subtitleRenderer?.let { put("subtitle_renderer", it) }
             previous.subtitleFailure?.let { put("subtitle_failure", it) }
+            previous.liveJoin?.let { join ->
+                put("live_joins", previous.liveJoins.coerceAtMost(MAX_LIVE_JOINS))
+                join.startMillis?.let { put("live_start_seconds", (it / 1000.0).coerceIn(-MAX_LIVE_SECONDS, MAX_LIVE_SECONDS)) }
+                put("live_join", join.action)
+                put("live_dropped_seconds", (join.droppedMillis / 1000.0).coerceIn(0.0, MAX_LIVE_SECONDS))
+                put("live_clock_restarted", join.clockRestarted)
+            }
         }
     }
 }
@@ -79,5 +90,7 @@ private const val MAX_REBUFFERS = 10_000
 private const val MAX_REBUFFER_MILLIS = 3_600_000L
 private const val MAX_DROPPED_FRAMES = 10_000_000L
 private const val MAX_BUFFERED_AHEAD_SECONDS = 86_400.0
+private const val MAX_LIVE_JOINS = 1_000
+private const val MAX_LIVE_SECONDS = 86_400.0
 private const val MAX_THROUGHPUT_KBPS = 10_000_000L
 private const val MAX_SOURCE_BITRATE_KBPS = 1_000_000L
