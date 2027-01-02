@@ -358,6 +358,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal var failureDetail: PlaybackErrorDetail? = null
     // Whether its last connection started with the same data as the one that ended, or null for a player that can't tell.
     internal var repeats: Boolean? = null
+    internal var lastLivePicture = LastLivePicture()
     internal val place = PlaybackPlace(positionMillis + timelineOffsetMillis)
     internal var viewing = Viewing()
     internal var remoteRestart: ((paused: Boolean) -> Unit)? = null

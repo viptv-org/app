@@ -8,6 +8,7 @@ import org.viptv.app.connection.PlaybackRoute
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.isFinalRefusal
 import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.player.LastLivePicture
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.player.SOURCE_CUT
@@ -156,6 +157,9 @@ internal fun ApplicationController.noteLiveRecoveryHealth(fact: PlayerFact) {
     liveRecovery = null
     liveFailoverTried.clear()
 }
+
+internal fun ApplicationController.lastLivePictureOf(source: String): LastLivePicture =
+    if (liveRecovery?.sourceId == source) lastLivePicture else LastLivePicture().also { lastLivePicture = it }
 
 internal fun ApplicationController.cancelLiveRecovery() {
     liveRecoveryJob?.cancel(); liveRecoveryJob = null
